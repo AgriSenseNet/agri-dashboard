@@ -289,5 +289,3 @@ Each student is responsible for a specific section of the application. Work only
 - If you're unsure about anything, ask before pushing — it's easier to fix early.
 
 ---
-
-> Built with ❤️ by the SE Project Team
