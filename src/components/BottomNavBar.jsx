@@ -12,8 +12,9 @@ export default function BottomNavBar() {
   );
 
   return (
-    <nav className="lg:hidden fixed bottom-8 left-0 right-0 z-50 flex justify-around items-center bg-zinc-900/90 dark:bg-zinc-100/90 backdrop-blur-xl w-[90%] max-w-md mx-auto rounded-full py-3 px-6 shadow-2xl shadow-black/20">
+    <nav className="lg:hidden fixed bottom-8 left-0 right-0 z-50 flex justify-around items-center bg-zinc-900/90 dark:bg-zinc-100/90 backdrop-blur-xl w-[94%] max-w-lg mx-auto rounded-full py-3 px-6 shadow-2xl shadow-black/20">
       <NavItem to="/" icon="home" label="Home" />
+      <NavItem to="/page" icon="grid_view" label="Page" />
       <NavItem to="/sensors" icon="sensors" label="Sensors" />
       <NavItem to="/fleet" icon="precision_manufacturing" label="Fleet" />
       <NavItem to="/irrigation" icon="water_drop" label="Irrigate" />

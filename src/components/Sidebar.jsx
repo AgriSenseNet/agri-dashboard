@@ -17,6 +17,7 @@ export default function Sidebar() {
       </div>
       <nav className="flex flex-col gap-6 flex-1">
         <NavLink to="/" icon="dashboard" />
+        <NavLink to="/page" icon="grid_view" />
         <NavLink to="/sensors" icon="sensors" />
         <NavLink to="/fleet" icon="precision_manufacturing" />
         <NavLink to="/irrigation" icon="water_drop" />

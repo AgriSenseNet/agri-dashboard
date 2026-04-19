@@ -6,6 +6,7 @@ import Fleet from './pages/Fleet';
 import Sensors from './pages/Sensors';
 import Irrigation from './pages/Irrigation';
 import Login from './pages/Login';
+import DashboardPage from './pages/page';
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="dashboard" element={<Navigate to="/" replace />} />
+          <Route path="page" element={<DashboardPage />} />
           <Route path="map" element={<Map />} />
           {/* Fallback routes for ui visual matches */}
           <Route path="fleet" element={<Fleet />} />
