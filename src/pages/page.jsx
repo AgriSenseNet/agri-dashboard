@@ -99,7 +99,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* TREND CHART (NOW REAL COMPONENT) */}
+      {/* TREND CHART  */}
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase text-on-surface-variant">
           7-Day Environmental Trends
