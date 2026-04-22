@@ -1,122 +1,128 @@
-import GaugeCard from "./components/GaugeCard";
-import PredictionCard from "./components/PredictionCard";
-import TrendChart from "./components/TrendChart";
+"use client";
+
+import AIInsightCard from "./components/AIInsightCard";
+import DecisionCard from "./components/DecisionCard";
+import ForecastCard from "./components/ForecastCard";
+import AlertCard from "./components/AlertCard";
 
 export default function DashboardPage() {
-
-  const trendData = [
-    { day: "Mon", moisture: 61, rain: 20, temp: 30 },
-    { day: "Tue", moisture: 58, rain: 10, temp: 32 },
-    { day: "Wed", moisture: 55, rain: 30, temp: 31 },
-    { day: "Thu", moisture: 50, rain: 15, temp: 33 },
-    { day: "Fri", moisture: 45, rain: 40, temp: 34 },
-    { day: "Sat", moisture: 48, rain: 25, temp: 32 },
-    { day: "Sun", moisture: 52, rain: 10, temp: 30 }
-  ];
-
-  const gaugeCards = [
+  const aiInsights = [
     {
-      title: "Soil Moisture",
-      value: 65,
-      unit: "%",
-      icon: "water_drop",
-      insight: "Within optimal range",
-      action: "No irrigation needed"
+      title: "Crop Yield Prediction",
+      value: 5200,
+      unit: "kg/ha",
+      confidence: 87,
+      insight: "Stable weather improves yield",
+      action: "Maintain irrigation schedule",
+      icon: "agriculture"
     },
     {
-      title: "Irrigation Level",
-      value: 42,
-      unit: "%",
-      icon: "water",
-      insight: "Below peak demand threshold",
-      action: "Refill tank soon"
-    },
-    {
-      title: "Sensor Health",
-      value: 92,
-      unit: "%",
-      icon: "sensors",
-      insight: "All systems stable",
-      action: "Inspect 1 node"
+      title: "Growth Stage",
+      value: 5,
+      unit: "days",
+      kc: 0.85,
+      stage: "Vegetative",
+      insight: "Crop nearing flowering stage",
+      action: "Increase nutrients",
+      icon: "eco"
     }
   ];
 
-  const predictionCards = [
-    {
-      title: "Crop Yield Prediction",
-      model: "LSTM / XGBoost",
-      type: "Regression",
-      value: "14.5",
-      unit: "Tons",
-      trend: "↑ 8% increase",
-      insight: "Weather conditions are favorable",
-      action: "Maintain irrigation schedule",
-      icon: "agriculture",
-      highlight: true
-    },
+  const decisions = [
     {
       title: "Irrigation Optimization",
-      model: "XGBoost + Rules",
-      type: "Optimization",
-      value: "06:00",
-      unit: "AM",
-      trend: "Next cycle planned",
-      insight: "Moisture drops expected overnight",
-      action: "Water early morning",
+      decision: "Irrigate Now",
+      volume: 12,
+      unit: "mm",
+      reasons: [
+        "Soil moisture dropping",
+        "No rain forecast",
+        "High temperature expected"
+      ],
+      action: "Start watering at 6AM",
       icon: "water_drop"
     },
     {
-      title: "Disease Risk Prediction",
-      model: "CNN (ResNet-50)",
-      type: "Vision",
-      value: "Low",
-      unit: "Risk",
-      trend: "Stable",
-      insight: "No stress detected in crops",
-      action: "Continue monitoring",
-      icon: "psychiatry"
+      title: "ET & Water Stress",
+      decision: "Medium Stress",
+      volume: 4.2,
+      unit: "mm/day",
+      reasons: [
+        "High evapotranspiration",
+        "Low soil moisture"
+      ],
+      action: "Increase irrigation by 15%",
+      icon: "water"
+    }
+  ];
+
+  const forecasts = [
+    {
+      title: "Soil Moisture Forecast",
+      suggestion: "Increase irrigation in next 48h",
+      icon: "timeline",
+      data: [
+        { day: "Mon", value: 60 },
+        { day: "Tue", value: 55 },
+        { day: "Wed", value: 50 }
+      ]
+    }
+  ];
+
+  const alerts = [
+    {
+      title: "Sensor Anomaly",
+      deviceId: "Sensor-04",
+      anomalyScore: 0.82,
+      type: "Signal Drift",
+      action: "Inspect sensor immediately",
+      icon: "warning"
     }
   ];
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6 space-y-10">
+    <div className="min-h-screen bg-gray-100 p-6 space-y-8">
 
-      {/* Header */}
-      <h1 className="text-2xl font-bold text-on-surface">
-        Smart Farm Analytics
-      </h1>
-
-      {/* GAUGES */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase text-on-surface-variant">
-          Live Monitoring
-        </h2>
+      {/* AI Insights */}
+      <section>
+        <h2 className="text-xl font-bold mb-4">AI Insights</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {gaugeCards.map((item) => (
-            <GaugeCard key={item.title} {...item} />
+          {aiInsights.map((item) => (
+            <AIInsightCard key={item.title} {...item} />
           ))}
         </div>
       </section>
 
-      {/* TREND CHART  */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase text-on-surface-variant">
-          7-Day Environmental Trends
-        </h2>
+      {/* Decisions */}
+      <section>
+        <h2 className="text-xl font-bold mb-4">Decisions</h2>
 
-        <TrendChart data={trendData} />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">
+          {decisions.map((item) => (
+            <DecisionCard key={item.title} {...item} />
+          ))}
+        </div>
       </section>
 
-      {/* PREDICTIONS */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase text-on-surface-variant">
-          AI Predictions
-        </h2>
+      {/* Forecasts */}
+      <section>
+        <h2 className="text-xl font-bold mb-4">Forecasts</h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {predictionCards.map((item) => (
-            <PredictionCard key={item.title} {...item} />
+        <div className="grid grid-cols-1 gap-4">
+          {forecasts.map((item) => (
+            <ForecastCard key={item.title} {...item} />
+          ))}
+        </div>
+      </section>
+
+      {/* Alerts */}
+      <section>
+        <h2 className="text-xl font-bold mb-4">Alerts</h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {alerts.map((item) => (
+            <AlertCard key={item.title} {...item} />
           ))}
         </div>
       </section>
