@@ -8,6 +8,26 @@ export default function Irrigation() {
     { id: 4, name: 'Area 4 – Root Vegetables', status: 'idle', moisture: 35, duration: 25, lastWatered: '8 hours ago' },
   ]);
 
+  const [schedules, setSchedules] = useState([
+    { id: 1, time: "06:00", zones: "All Zones", days: ["Mon", "Wed", "Fri"] }
+  ]);
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // 2. Add the duration update handler
+  const updateDuration = (id, newDuration) => {
+    setIrrigationAreas(prev =>
+      prev.map(area => area.id === id ? { ...area, duration: parseInt(newDuration) || 0 } : area)
+    );
+  };
+
+  // 3. Logic for "Next Scheduled" Card
+  const getNextSchedule = () => {
+    if (schedules.length === 0) return "None";
+    // Simple logic to find the earliest time (can be expanded)
+    return schedules.sort((a, b) => a.time.localeCompare(b.time))[0].time;
+  };
+
   const toggleIrrigation = (id) => {
     setIrrigationAreas(prev =>
       prev.map(area =>
@@ -19,7 +39,7 @@ export default function Irrigation() {
   };
 
   return (
-    <div className="flex flex-col gap-6 max-w-[1600px] mx-auto w-full pb-24 lg:pb-6">
+    <div className="flex flex-col gap-6 max-w-full mx-auto w-full pb-24 lg:pb-6">
 
       {/* Critical Moisture Alerts */}
       <div className="flex flex-col gap-2 mb-4">
@@ -72,7 +92,7 @@ export default function Irrigation() {
         <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
           <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Next Scheduled</p>
           <div className="mt-4">
-            <h2 className="text-3xl font-bold text-on-surface">06:00 <span className="text-base font-medium text-on-surface-variant mx-1">AM</span></h2>
+            <h2 className="text-3xl font-bold text-on-surface">{getNextSchedule()} <span className="text-base font-medium text-on-surface-variant mx-1">AM</span></h2>
             <p className="text-xs mt-1 text-on-surface-variant">Tomorrow morning cycle</p>
           </div>
         </div>
@@ -91,7 +111,10 @@ export default function Irrigation() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm">
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm"
+            >
               <span className="material-symbols-outlined text-sm">schedule</span>
               Schedule All
             </button>
@@ -127,7 +150,17 @@ export default function Irrigation() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Duration</span>
-                  <span className="text-xl font-semibold text-on-surface">{area.duration}<span className="text-sm font-normal text-on-surface-variant"> min</span></span>
+                  <div className="flex items-baseline gap-1">
+                    <input
+                      type="number"
+                      value={area.duration}
+                      onChange={(e) => updateDuration(area.id, e.target.value)}
+                      className="w-14 text-xl font-semibold text-on-surface bg-transparent border-b border-zinc-300 focus:border-sky-500 focus:outline-none text-center"
+                      min="1"
+                      max="120"
+                    />
+                    <span className="text-sm font-normal text-on-surface-variant">min</span>
+                  </div>
                 </div>
               </div>
 
@@ -186,6 +219,135 @@ export default function Irrigation() {
         </div>
       </div>
 
+      {/* Scheduling Panel Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl">
+            <div className="flex justify-between items-center mb-5">
+              <h3 className="text-lg font-bold text-on-surface">Schedule Irrigation</h3>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-sm">close</span>
+              </button>
+            </div>
+
+            {/* Existing Schedules */}
+            <div className="mb-5">
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3">Upcoming Schedules</p>
+              {schedules.length === 0 ? (
+                <p className="text-sm text-on-surface-variant">No schedules set.</p>
+              ) : (
+                schedules.map(s => (
+                  <div key={s.id} className="flex items-center justify-between bg-surface-container-low rounded-xl p-3 mb-2">
+                    <div>
+                      <p className="text-sm font-bold text-on-surface">{s.time} — {s.zones}</p>
+                      <p className="text-xs text-on-surface-variant">{s.days.join(', ')}</p>
+                    </div>
+                    <button
+                      onClick={() => setSchedules(prev => prev.filter(x => x.id !== s.id))}
+                      className="text-red-400 hover:text-red-600 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-sm">delete</span>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Add New Schedule Form */}
+            <AddScheduleForm onAdd={(newSchedule) => {
+              setSchedules(prev => [...prev, { ...newSchedule, id: Date.now() }]);
+            }} />
+
+            <button
+              onClick={() => setIsModalOpen(false)}
+              className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+
+function AddScheduleForm({ onAdd }) {
+  const [time, setTime] = useState('06:00');
+  const [zones, setZones] = useState('All Zones');
+  const [days, setDays] = useState([]);
+
+  const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  const toggleDay = (day) => {
+    setDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
+  };
+
+  const handleAdd = () => {
+    if (days.length === 0) return;
+    onAdd({ time, zones, days });
+    setTime('06:00');
+    setZones('All Zones');
+    setDays([]);
+  };
+
+  return (
+    <div className="border-t border-zinc-100 pt-4">
+      <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3">Add New Schedule</p>
+      <div className="flex gap-3 mb-3">
+        <div className="flex flex-col gap-1 flex-1">
+          <label className="text-[10px] uppercase font-bold text-on-surface-variant">Time</label>
+          <input
+            type="time"
+            value={time}
+            onChange={e => setTime(e.target.value)}
+            className="border border-zinc-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-sky-400"
+          />
+        </div>
+        <div className="flex flex-col gap-1 flex-1">
+          <label className="text-[10px] uppercase font-bold text-on-surface-variant">Zone</label>
+          <select
+            value={zones}
+            onChange={e => setZones(e.target.value)}
+            className="border border-zinc-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-sky-400"
+          >
+            <option>All Zones</option>
+            <option>Area 1 – Spinach Garden</option>
+            <option>Area 2 – Tomato Section</option>
+            <option>North Sector – Herb Beds</option>
+            <option>Area 4 – Root Vegetables</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Day picker */}
+      <div className="flex gap-1.5 flex-wrap mb-4">
+        {allDays.map(day => (
+          <button
+            key={day}
+            onClick={() => toggleDay(day)}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+              days.includes(day)
+                ? 'bg-primary text-white'
+                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'
+            }`}
+          >
+            {day}
+          </button>
+        ))}
+      </div>
+
+      <button
+        onClick={handleAdd}
+        disabled={days.length === 0}
+        className="w-full py-2 rounded-xl bg-sky-500 text-white text-xs font-bold hover:bg-sky-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        + Add Schedule
+      </button>
     </div>
   );
 }
