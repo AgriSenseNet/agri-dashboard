@@ -21,6 +21,24 @@ export default function Irrigation() {
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto w-full pb-24 lg:pb-6">
 
+      {/* Critical Moisture Alerts */}
+      <div className="flex flex-col gap-2 mb-4">
+        {irrigationAreas.filter(a => a.moisture < 40).map(area => (
+          <div key={area.id} className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between text-red-700 text-sm animate-pulse">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-base">warning</span>
+              <span><strong>{area.name}</strong> has critically low moisture ({area.moisture}%)</span>
+            </div>
+            <button 
+              onClick={() => toggleIrrigation(area.id)}
+              className="bg-red-600 text-white px-3 py-1 rounded-lg text-xs font-bold hover:bg-red-700 transition-colors"
+            >
+              Quick Water
+            </button>
+          </div>
+        ))}
+      </div>
+
       {/* Top Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Areas */}
