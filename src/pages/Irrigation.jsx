@@ -14,6 +14,17 @@ export default function Irrigation() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const [waterLog, setWaterLog] = useState([
+    { id: 1, zone: 'Area 2 – Tomato Section', startTime: '08:30', duration: 20, date: 'Today' },
+    { id: 2, zone: 'North Sector – Herb Beds', startTime: '06:00', duration: 10, date: 'Today' },
+    { id: 3, zone: 'Area 1 – Spinach Garden', startTime: '18:45', duration: 15, date: 'Yesterday' },
+    { id: 4, zone: 'Area 4 – Root Vegetables', startTime: '12:15', duration: 25, date: 'Yesterday' }
+  ]);
+
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+
+  const [activeTimers, setActiveTimers] = useState({});
+
   // 2. Add the duration update handler
   const updateDuration = (id, newDuration) => {
     setIrrigationAreas(prev =>
@@ -23,20 +34,72 @@ export default function Irrigation() {
 
   // 3. Logic for "Next Scheduled" Card
   const getNextSchedule = () => {
-    if (schedules.length === 0) return "None";
-    // Simple logic to find the earliest time (can be expanded)
-    return schedules.sort((a, b) => a.time.localeCompare(b.time))[0].time;
+    if (schedules.length === 0) return "None"; 
+    return [...schedules].sort((a, b) => a.time.localeCompare(b.time))[0].time;
+  };
+
+  const formatScheduleTime = (time) => {
+    if (!time || time === "None") return "None"; // CRITICAL: Prevents crash if no schedule exists
+    const [h, m] = time.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour = h % 12 || 12;
+    return `${hour}:${m.toString().padStart(2, '0')} ${period}`;
   };
 
   const toggleIrrigation = (id) => {
-    setIrrigationAreas(prev =>
-      prev.map(area =>
-        area.id === id
-          ? { ...area, status: area.status === 'active' ? 'idle' : 'active' }
-          : area
-      )
-    );
+    const area = irrigationAreas.find(a => a.id === id);
+    if (!area) return;
+
+    if (area.status === 'idle') {
+      // STARTING: set active, start countdown
+      const seconds = area.duration * 60;
+      setActiveTimers(prev => ({ ...prev, [id]: seconds }));
+      setIrrigationAreas(prev =>
+        prev.map(a => a.id === id ? { ...a, status: 'active', lastWatered: 'Just now' } : a)
+      );
+      // Countdown tick
+      const interval = setInterval(() => {
+        setActiveTimers(prev => {
+          const remaining = (prev[id] ?? 1) - 1;
+          if (remaining <= 0) {
+            clearInterval(interval);
+            setIrrigationAreas(p =>
+              p.map(a => a.id === id ? { ...a, status: 'idle' } : a)
+            );
+            // Log to history
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            setWaterLog(p => [
+              { id: Date.now(), zone: area.name, startTime: timeStr, duration: area.duration, date: 'Today' },
+              ...p
+            ]);
+            const { [id]: _, ...rest } = prev;
+            return rest;
+          }
+          return { ...prev, [id]: remaining };
+        });
+      }, 1000);
+    } else {
+      // STOPPING MANUALLY: clear timer, log it
+      setActiveTimers(prev => { const { [id]: _, ...rest } = prev; return rest; });
+      setIrrigationAreas(prev =>
+        prev.map(a => a.id === id ? { ...a, status: 'idle' } : a)
+      );
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      setWaterLog(p => [
+        { id: Date.now(), zone: area.name, startTime: timeStr, duration: area.duration, date: 'Today' },
+        ...p
+      ]);
+    }
   };
+
+  const formatTimer = (seconds) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
 
   return (
     <div className="flex flex-col gap-6 max-w-full mx-auto w-full pb-24 lg:pb-6">
@@ -92,8 +155,8 @@ export default function Irrigation() {
         <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
           <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Next Scheduled</p>
           <div className="mt-4">
-            <h2 className="text-3xl font-bold text-on-surface">{getNextSchedule()} <span className="text-base font-medium text-on-surface-variant mx-1">AM</span></h2>
-            <p className="text-xs mt-1 text-on-surface-variant">Tomorrow morning cycle</p>
+            <h2 className="text-3xl font-bold text-on-surface">{formatScheduleTime(getNextSchedule())}</h2>
+            <p className="text-xs mt-1 text-on-surface-variant">Next irrigation cycle</p>
           </div>
         </div>
       </div>
@@ -118,7 +181,10 @@ export default function Irrigation() {
               <span className="material-symbols-outlined text-sm">schedule</span>
               Schedule All
             </button>
-            <button className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors">
+            <button
+              onClick={() => setIsHistoryOpen(true)}
+              className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
+            >
               <span className="material-symbols-outlined text-sm">history</span>
               History
             </button>
@@ -164,18 +230,19 @@ export default function Irrigation() {
                 </div>
               </div>
 
-              {/* Last watered info */}
-              <div className="flex items-center text-[10px] text-on-surface-variant mb-4">
-                <span className="material-symbols-outlined text-xs mr-1">schedule</span>
-                Last watered: {area.lastWatered}
-              </div>
-
-              {/* Moisture Progress Bar */}
-              <div className="w-full bg-surface-container-high rounded-full h-1.5 mb-4">
-                <div
-                  className={`h-1.5 rounded-full transition-all ${area.moisture < 40 ? 'bg-red-400' : area.moisture < 60 ? 'bg-amber-400' : 'bg-[#24A159]'}`}
-                  style={{ width: `${area.moisture}%` }}
-                ></div>
+              {/* Last watered info OR countdown */}
+              <div className="flex items-center text-[10px] mb-4">
+                {activeTimers[area.id] !== undefined ? (
+                  <span className="flex items-center gap-1 text-sky-600 font-bold">
+                    <span className="material-symbols-outlined text-xs">timer</span>
+                    {formatTimer(activeTimers[area.id])} remaining
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 text-on-surface-variant">
+                    <span className="material-symbols-outlined text-xs">schedule</span>
+                    Last watered: {area.lastWatered}
+                  </span>
+                )}
               </div>
 
               {/* Action Button */}
@@ -210,6 +277,10 @@ export default function Irrigation() {
             <div>
               <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Avg Moisture</span>
               <p className="text-lg font-bold text-on-surface">{Math.round(irrigationAreas.reduce((s, a) => s + a.moisture, 0) / irrigationAreas.length)}%</p>
+            </div>
+            <div>
+              <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Total Events</span>
+              <p className="text-lg font-bold text-on-surface">{waterLog.length}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 text-xs text-on-surface-variant">
