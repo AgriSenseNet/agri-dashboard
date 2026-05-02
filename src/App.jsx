@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
@@ -8,20 +9,53 @@ import Irrigation from './pages/Irrigation';
 import Login from './pages/Login';
 import DashboardPage from './pages/page';
 
+import ProtectedRoute from './components/ProtectedRoute';
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+
+        {/* PUBLIC */}
         <Route path="/login" element={<Login />} />
-        <Route path="/" element={<Layout />}>
+
+        {/* PROTECTED WRAPPER */}
+        <Route path="/" element={
+          <ProtectedRoute allowedRoles={["admin", "farmer", "analyst"]}>
+            <Layout />
+          </ProtectedRoute>
+        }>
+
           <Route index element={<Dashboard />} />
+
           <Route path="dashboard" element={<Navigate to="/" replace />} />
+
           <Route path="page" element={<DashboardPage />} />
-          <Route path="map" element={<Map />} />
-          {/* Fallback routes for ui visual matches */}
-          <Route path="fleet" element={<Fleet />} />
-          <Route path="sensors" element={<Sensors />} />
-          <Route path="irrigation" element={<Irrigation />} />
+
+          <Route path="map" element={
+            <ProtectedRoute allowedRoles={["admin", "farmer"]}>
+              <Map />
+            </ProtectedRoute>
+          } />
+
+          <Route path="fleet" element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <Fleet />
+            </ProtectedRoute>
+          } />
+
+          <Route path="sensors" element={
+            <ProtectedRoute allowedRoles={["admin", "analyst"]}>
+              <Sensors />
+            </ProtectedRoute>
+          } />
+
+          <Route path="irrigation" element={
+            <ProtectedRoute allowedRoles={["admin", "farmer"]}>
+              <Irrigation />
+            </ProtectedRoute>
+          } />
+
         </Route>
       </Routes>
     </BrowserRouter>
