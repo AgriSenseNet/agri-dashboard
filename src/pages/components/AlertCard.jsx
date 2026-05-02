@@ -11,60 +11,77 @@ export default function AlertCard({
   const isHealthy = type === "Healthy";
   const isWarning = type === "Signal Drift" || type === "Warning";
 
-  const bgColor = isHealthy
-    ? "bg-green-50 border-green-200"
+  const color = isHealthy
+    ? "text-[#24A159]"
     : isWarning
-    ? "bg-amber-50 border-amber-200"
-    : "bg-red-50 border-red-200";
+    ? "text-amber-500"
+    : "text-red-500";
 
-  const textColor = isHealthy
-    ? "text-green-600"
+  const badge = isHealthy
+    ? "bg-green-50 text-green-700"
     : isWarning
-    ? "text-amber-600"
-    : "text-red-600";
+    ? "bg-amber-50 text-amber-700"
+    : "bg-red-50 text-red-700";
+
+  const statusText = isHealthy
+    ? "All systems operating normally"
+    : isWarning
+    ? "Some sensors need attention"
+    : "Critical issue detected";
 
   return (
-    <div
-      className={`${bgColor} border rounded-2xl p-4 relative overflow-hidden group transition-all duration-300`}
-    >
-      {/* Background Icon */}
-      <div className="absolute -right-4 -bottom-4 opacity-[0.06] group-hover:scale-110 transition-transform duration-500">
+    <div className="bg-white border border-zinc-100 shadow-sm rounded-2xl p-4 relative overflow-hidden group hover:border-[#24A159]/30 transition-all duration-300">
+
+      {/* background icon */}
+      <div className="absolute -right-4 -bottom-4 opacity-[0.05] group-hover:scale-110 transition-transform duration-500">
         <span
-          className={`material-symbols-outlined ${textColor}`}
-          style={{ fontSize: "110px" }}
+          className="material-symbols-outlined text-[#24A159]"
+          style={{ fontSize: "120px", fontVariationSettings: "'FILL' 1" }}
         >
           {icon}
         </span>
       </div>
 
-      {/* Header */}
+      {/* HEADER */}
       <div className="flex justify-between items-start relative z-10">
-        <h3 className="text-sm font-bold text-on-surface">{title}</h3>
+        <div>
+          <h3 className="text-sm font-bold text-on-surface">{title}</h3>
 
-        <span
-          className={`material-symbols-outlined ${textColor}`}
-        >
-          {icon}
+          <p className="text-[10px] text-on-surface-variant mt-0.5">
+            Device: {deviceId}
+          </p>
+        </div>
+
+        <span className={`text-[9px] font-bold px-2 py-1 rounded-md uppercase ${badge}`}>
+          {type}
         </span>
       </div>
 
-      {/* Info */}
-      <div className="mt-3 space-y-1 relative z-10">
-        <p className="text-xs text-on-surface-variant">
-          📟 Device: <span className="font-medium">{deviceId}</span>
+      {/* CONTENT */}
+      <div className="mt-4 relative z-10 space-y-2">
+
+        {/* STATUS */}
+        <p className={`text-xs font-semibold ${color}`}>
+          {statusText}
         </p>
 
-        <p className={`text-xs font-medium ${textColor}`}>
-          ⚠ Type: {type}
-        </p>
+        {/* SCORE  */}
+        <div className="flex items-baseline gap-2">
+          <span className={`text-lg font-black ${color}`}>
+            {anomalyScore}
+          </span>
+          <span className="text-[10px] text-on-surface-variant">
+            system health score
+          </span>
+        </div>
 
-        <p className="text-xs font-semibold text-on-surface">
-          Score: {anomalyScore}
-        </p>
+        {/* ACTION  */}
+        <div className="bg-amber-50 border border-amber-100 rounded-xl p-2">
+          <p className="text-[10px] font-semibold text-amber-700">
+            💡 {action}
+          </p>
+        </div>
 
-        <p className="text-[10px] mt-2 text-amber-600 font-medium">
-          💡 {action}
-        </p>
       </div>
     </div>
   );

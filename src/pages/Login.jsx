@@ -46,7 +46,7 @@ export default function Login() {
                 <label className="text-sm font-medium text-on-surface-variant" htmlFor="remember">Maintain active session</label>
               </div>
 
-              <Link to="/dashboard" className="w-full bg-gradient-to-br from-primary to-primary-container text-on-primary font-bold py-4 rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2 group block text-center">
+              <Link to="/dashboard" className="w-full bg-linear-to-br from-primary to-primary-container text-on-primary font-bold py-4 rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2 group block text-center">
                 <span>Initialize Dashboard</span>
                 <span className="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">arrow_forward</span>
               </Link>
