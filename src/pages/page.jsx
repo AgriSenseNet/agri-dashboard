@@ -40,7 +40,7 @@ export default function DashboardPage() {
 
   const mlAnomaly = {
     device_id: "Sensor-04",
-    anomaly_score: 0.92,
+    anomaly_score: 0.99,
     anomaly_type: "Signal Drift"
   };
 
