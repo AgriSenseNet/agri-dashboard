@@ -3,10 +3,20 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
+// ========== DEMO/TEST CREDENTIALS ==========
+const USE_TEST_CREDENTIALS = true; // Set to false to disable test mode
+const TEST_CREDENTIALS = {
+  email: "test@demo.com",
+  password: "password123",
+  mockToken: "demo-token-12345",
+  mockRole: "admin"
+};
+// =========================================================================================
+
 export default function Login() {
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(USE_TEST_CREDENTIALS ? TEST_CREDENTIALS.email : "");
+  const [password, setPassword] = useState(USE_TEST_CREDENTIALS ? TEST_CREDENTIALS.password : "");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -28,6 +38,16 @@ export default function Login() {
     setError("");
 
     try {
+      // ========== TEST MODE  ==========
+      if (USE_TEST_CREDENTIALS && email === TEST_CREDENTIALS.email && password === TEST_CREDENTIALS.password) {
+        localStorage.setItem("token", TEST_CREDENTIALS.mockToken);
+        localStorage.setItem("role", TEST_CREDENTIALS.mockRole);
+        
+        navigate("/");
+        return;
+      }
+      // ==================================================================
+
       const res = await fetch("http://localhost:8000/login", {
         method: "POST",
         headers: {
@@ -53,14 +73,8 @@ export default function Login() {
         localStorage.setItem("role", data.role);
       }
 
-      // role based routing
-      if (data.role === "admin") {
-        navigate("/admin");
-      } else if (data.role === "analyst") {
-        navigate("/analyst");
-      } else {
-        navigate("/dashboard");
-      }
+      // Redirect to dashboard
+      navigate("/");
 
     } catch (err) {
       setError(err.message);
@@ -88,6 +102,17 @@ export default function Login() {
           <p className="text-sm text-gray-500 mb-8">
             Access your greenhouse laboratory metrics.
           </p>
+
+          {/* ========== DEMO MODE BADGE - DELETE AFTER BACKEND IS READY ========== */}
+          {USE_TEST_CREDENTIALS && (
+            <div className="mb-6 p-3 bg-yellow-100 border border-yellow-400 rounded-lg text-sm">
+              <span className="font-semibold text-yellow-800">🧪 Demo Mode Active</span>
+              <p className="text-yellow-700 text-xs mt-1">
+                Using test credentials: <code className="bg-yellow-50 px-1">{TEST_CREDENTIALS.email}</code>
+              </p>
+            </div>
+          )}
+          {/* ========================================================================= */}
 
           <form className="space-y-6" onSubmit={handleLogin}>
 
