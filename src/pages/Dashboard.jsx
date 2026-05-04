@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { activeAlerts } from '../data/alerts';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -328,7 +329,7 @@ export default function Dashboard() {
         <section className="lg:col-span-3 bg-white rounded-[20px] p-5 flex flex-col">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-base font-bold text-on-surface">Alerts</h3>
-            <span className="text-[10px] font-bold bg-red-50 text-red-600 px-2 py-0.5 rounded-full uppercase tracking-wider">3 Active</span>
+            <span className="text-[10px] font-bold bg-red-50 text-red-600 px-2 py-0.5 rounded-full uppercase tracking-wider">{activeAlerts.length} Active</span>
           </div>
 
           <div className="space-y-3 flex-1">
@@ -373,7 +374,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <button onClick={() => navigate('/fleet')} className="mt-3 w-full py-2 rounded-xl bg-surface-container-high text-xs font-bold text-on-surface hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5">
+          <button onClick={() => navigate('/alerts')} className="mt-3 w-full py-2 rounded-xl bg-surface-container-high text-xs font-bold text-on-surface hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5">
             <span className="material-symbols-outlined text-sm">notification_important</span>
             View All Alerts
           </button>
