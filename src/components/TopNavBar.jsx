@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import NotificationMenu from './NotificationMenu';
 
 export default function TopNavBar() {
   const location = useLocation();
@@ -10,6 +11,7 @@ export default function TopNavBar() {
     if (location.pathname === '/map') return 'Map View';
     if (location.pathname === '/sensors') return 'Sensors Hub';
     if (location.pathname === '/irrigation') return 'Irrigation';
+    if (location.pathname === '/alerts') return 'Alert Center';
     return null;
   };
 
@@ -28,11 +30,7 @@ export default function TopNavBar() {
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Notifications */}
-        <button className="relative w-10 h-10 rounded-xl flex items-center justify-center hover:bg-surface-container-high transition-colors" title="Notifications">
-          <span className="material-symbols-outlined text-on-surface-variant text-xl">notifications</span>
-          <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
-        </button>
+        <NotificationMenu />
 
         {/* Dark Theme Toggle */}
         <button className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-surface-container-high transition-colors" title="Toggle Theme">

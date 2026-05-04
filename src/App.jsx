@@ -5,6 +5,7 @@ import Map from './pages/Map';
 import Fleet from './pages/Fleet';
 import Sensors from './pages/Sensors';
 import Irrigation from './pages/Irrigation';
+import Alerts from './pages/Alerts';
 import Login from './pages/Login';
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
           <Route path="fleet" element={<Fleet />} />
           <Route path="sensors" element={<Sensors />} />
           <Route path="irrigation" element={<Irrigation />} />
+          <Route path="alerts" element={<Alerts />} />
         </Route>
       </Routes>
     </BrowserRouter>
