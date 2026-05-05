@@ -47,6 +47,9 @@ const WMO_CODES = {
   99: 'Thunderstorm with heavy hail'
 };
 
+// Assumed flow rate for reporting (litres per minute)
+const LITRES_PER_MIN = 4;
+
 const loadLS = (key, fallback) => {
   try {
     const v = localStorage.getItem(key);
@@ -67,10 +70,10 @@ const saveLS = (key, value) => {
 export default function Irrigation() {
   // CHANGE 1: Added baselineMoisture to each zone
   const [irrigationAreas, setIrrigationAreas] = useState([
-    { id: 1, name: 'Area 1 – Spinach Garden', status: 'idle', moisture: 42, duration: 15, lastWatered: '2 hours ago', baselineMoisture: 42 },
-    { id: 2, name: 'Area 2 – Tomato Section', status: 'idle', moisture: 58, duration: 20, lastWatered: '5 hours ago', baselineMoisture: 58 },
-    { id: 3, name: 'North Sector – Herb Beds', status: 'idle', moisture: 71, duration: 10, lastWatered: '1 hour ago', baselineMoisture: 71 },
-    { id: 4, name: 'Area 4 – Root Vegetables', status: 'idle', moisture: 35, duration: 25, lastWatered: '8 hours ago', baselineMoisture: 35 },
+    { id: 1, name: 'Area 1 – Spinach Garden', status: 'idle', moisture: 42, duration: 15, lastWatered: '2 hours ago', baselineMoisture: 42, moistureTarget: 60, autoWaterEnabled: false },
+    { id: 2, name: 'Area 2 – Tomato Section', status: 'idle', moisture: 58, duration: 20, lastWatered: '5 hours ago', baselineMoisture: 58, moistureTarget: 60, autoWaterEnabled: false },
+    { id: 3, name: 'North Sector – Herb Beds', status: 'idle', moisture: 71, duration: 10, lastWatered: '1 hour ago', baselineMoisture: 71, moistureTarget: 60, autoWaterEnabled: false },
+    { id: 4, name: 'Area 4 – Root Vegetables', status: 'idle', moisture: 35, duration: 25, lastWatered: '8 hours ago', baselineMoisture: 35, moistureTarget: 60, autoWaterEnabled: false },
   ]);
   const [schedules, setSchedules] = useState(() => loadLS(LS_SCHEDULES, DEFAULT_SCHEDULES));
 
@@ -103,7 +106,75 @@ export default function Irrigation() {
     );
   };
 
-  const stopAll = () => {
+  const updateMoistureTarget = (id, newTarget) => {
+    setIrrigationAreas(prev => prev.map(a => a.id === id ? { ...a, moistureTarget: parseInt(newTarget) || 0 } : a));
+  };
+
+  const toggleAutoWater = (id) => {
+    setIrrigationAreas(prev => prev.map(a => a.id === id ? { ...a, autoWaterEnabled: !a.autoWaterEnabled } : a));
+  };
+
+
+
+  // Weekly report state & helpers
+  const [showWeeklyReport, setShowWeeklyReport] = useState(false);
+
+  const parseLogDate = (d) => {
+    if (!d) return null;
+    if (d === 'Today') return new Date().toISOString().slice(0, 10);
+    if (d === 'Yesterday') { const y = new Date(); y.setDate(y.getDate() - 1); return y.toISOString().slice(0, 10); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    const parsed = new Date(d);
+    if (!isNaN(parsed)) return parsed.toISOString().slice(0, 10);
+    return null;
+  };
+
+  const generateWeeklyReport = (days = 7) => {
+    const today = new Date();
+    const endISO = today.toISOString().slice(0, 10);
+    const start = new Date(); start.setDate(today.getDate() - (days - 1));
+    const startISO = start.toISOString().slice(0, 10);
+
+    let totalSessions = 0;
+    let totalLitres = 0;
+    const zoneUsage = {};
+    let rainSkipped = 0;
+
+    for (const log of waterLog) {
+      const iso = parseLogDate(log.date);
+      if (!iso) continue;
+      if (iso < startISO || iso > endISO) continue;
+      totalSessions += 1;
+      const minutes = Number(log.duration) || 0;
+      const litres = minutes * LITRES_PER_MIN;
+      totalLitres += litres;
+      zoneUsage[log.zone] = (zoneUsage[log.zone] || 0) + litres;
+      if (log.note === 'Auto-skipped due to rain') rainSkipped += 1;
+    }
+
+    const zonesRank = Object.entries(zoneUsage).sort((a, b) => b[1] - a[1]).map(([zone, litres]) => ({ zone, litres: Math.round(litres) }));
+    return { startISO, endISO, totalSessions, totalLitres: Math.round(totalLitres), zonesRank, rainSkipped };
+  };
+
+  const copyWeeklyReport = async () => {
+    try {
+      const rpt = generateWeeklyReport();
+      let text = `Weekly Irrigation Report (${rpt.startISO} → ${rpt.endISO})\n`;
+      text += `Total sessions: ${rpt.totalSessions}\n`;
+      text += `Total water used: ${rpt.totalLitres} L\n`;
+      text += `Rain-skipped events: ${rpt.rainSkipped}\n`;
+      text += `Top zones:\n`;
+      rpt.zonesRank.slice(0, 5).forEach((z, i) => { text += `${i + 1}. ${z.zone} — ${z.litres} L\n`; });
+      await navigator.clipboard.writeText(text);
+      setToast('Weekly report copied to clipboard');
+      setTimeout(() => setToast(null), 2500);
+    } catch {
+      setToast('Failed to copy report');
+      setTimeout(() => setToast(null), 2000);
+    }
+  };
+
+  const stopAll = React.useCallback(() => {
     const currentAreas = irrigationAreasRef.current || irrigationAreas;
     const activeAreas = currentAreas.filter(a => a.status === 'active');
     const activeIds = activeAreas.map(a => a.id);
@@ -130,7 +201,7 @@ export default function Irrigation() {
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     setWaterLog(prev => {
-      const events = activeAreas.map(a => ({ id: Date.now() + Math.random(), zone: a.name, startTime: timeStr, duration: a.duration, date: 'Today' }));
+      const events = activeAreas.map(a => ({ id: Date.now() + Math.random(), zone: a.name, startTime: timeStr, duration: a.duration, date: now.toISOString().slice(0, 10) }));
       return [...events, ...prev];
     });
 
@@ -143,7 +214,7 @@ export default function Irrigation() {
 
     setToast('Stopped all irrigation');
     setTimeout(() => setToast(null), 3000);
-  };
+  }, []);
 
   const getNextSchedule = () => {
     if (schedules.length === 0) return "None";
@@ -160,7 +231,7 @@ export default function Irrigation() {
 
   const formatScheduleMonth = (month) => {
     if (!month) return 'All Months';
-    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const parts = String(month).split('-');
     if (parts.length !== 2) return month;
     const [year, m] = parts;
@@ -278,39 +349,80 @@ export default function Irrigation() {
   const toggleIrrigationRef = useRef(null);
   useEffect(() => { toggleIrrigationRef.current = toggleIrrigation; }, [toggleIrrigation]);
 
+  // Auto-water tracking ref and effect (moved here so toggleIrrigation is defined)
+  const autoTriggeredRef = useRef({});
+  useEffect(() => {
+    irrigationAreas.forEach(area => {
+      const target = area.moistureTarget ?? 60;
+      if (area.autoWaterEnabled && area.status !== 'active') {
+        if (area.moisture < target && !autoTriggeredRef.current[area.id]) {
+          // trigger watering
+          toggleIrrigationRef.current?.(area.id);
+          const now = new Date();
+          const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+          setWaterLog(prev => [{ id: Date.now() + Math.random(), zone: area.name, startTime: timeStr, duration: area.duration, date: now.toISOString().slice(0, 10), note: 'Auto-triggered (moisture low)' }, ...prev]);
+          autoTriggeredRef.current[area.id] = true;
+        } else if (area.moisture >= (target + 3) && autoTriggeredRef.current[area.id]) {
+          autoTriggeredRef.current[area.id] = false;
+        }
+      }
+    });
+  }, [irrigationAreas]);
+
   // Schedule runner: check schedules every 15s and run matching schedules once per day
   const scheduleLastRunRef = useRef({});
   useEffect(() => {
-    const tick = () => {
+    const tick = async () => {
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
       const timeStr = `${hh}:${mm}`;
-      const dateStr = now.toISOString().slice(0,10);
-      const monthStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
-      const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];
+      const dateStr = now.toISOString().slice(0, 10);
+      const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][now.getDay()];
 
       if (!schedules || schedules.length === 0) return;
       for (const s of schedules) {
         if (!s.time || s.time !== timeStr) continue;
         if (s.days && s.days.length > 0 && !s.days.includes(weekday)) continue;
-        // check specificDate first
         if (s.specificDate && s.specificDate !== dateStr) continue;
-        // check month constraint
         if (s.month && s.month !== monthStr) continue;
 
         // prevent multiple runs for same schedule on same date
         const last = scheduleLastRunRef.current[s.id];
         if (last === dateStr) continue;
-        scheduleLastRunRef.current[s.id] = dateStr;
 
-        // run schedule: all zones or a named zone
+        // Before running, re-check weather for the scheduled date and skip if rainy
+        let willRainOnDate = false;
+        try {
+          const forecast = await fetchWeatherForDate(dateStr, 0);
+          if (forecast && forecast.days && forecast.days.length > 0) {
+            const day = forecast.days.find(d => d.date === dateStr) || forecast.days[0];
+            if (day) willRainOnDate = (day.weathercode >= 51) || ((day.precipProb || 0) >= 60);
+          }
+        } catch {
+          // ignore weather errors and proceed
+        }
+
+        if (willRainOnDate) {
+          // log auto-skip and mark as run
+          scheduleLastRunRef.current[s.id] = dateStr;
+          if (s.zones === 'All Zones') {
+            (irrigationAreasRef.current || []).forEach(area => {
+              setWaterLog(prev => [{ id: Date.now() + Math.random(), zone: area.name, startTime: timeStr, duration: 0, date: dateStr, note: 'Auto-skipped due to rain' }, ...prev]);
+            });
+          } else {
+            setWaterLog(prev => [{ id: Date.now() + Math.random(), zone: s.zones, startTime: timeStr, duration: 0, date: dateStr, note: 'Auto-skipped due to rain' }, ...prev]);
+          }
+          continue;
+        }
+
+        // mark as run and execute
+        scheduleLastRunRef.current[s.id] = dateStr;
         const runner = toggleIrrigationRef.current;
         if (!runner) continue;
         if (s.zones === 'All Zones') {
-          (irrigationAreasRef.current || []).forEach(area => {
-            if (area.status !== 'active') runner(area.id);
-          });
+          (irrigationAreasRef.current || []).forEach(area => { if (area.status !== 'active') runner(area.id); });
         } else {
           const target = (irrigationAreasRef.current || []).find(a => a.name === s.zones);
           if (target && target.status !== 'active') runner(target.id);
@@ -318,10 +430,9 @@ export default function Irrigation() {
       }
     };
 
-    // initial immediate check, then periodic
-    const id = setInterval(tick, 15000);
-    // run once on mount
-    tick();
+    // run immediately and periodically
+    tick().catch(() => { });
+    const id = setInterval(() => { tick().catch(() => { }); }, 15000);
     return () => clearInterval(id);
   }, [schedules]);
 
@@ -339,7 +450,7 @@ export default function Irrigation() {
         let raw = dtMatch[1].trim();
         const datePart = raw.slice(0, 8);
         if (datePart.length === 8) {
-          const dateStr = `${datePart.slice(0,4)}-${datePart.slice(4,6)}-${datePart.slice(6,8)}`;
+          const dateStr = `${datePart.slice(0, 4)}-${datePart.slice(4, 6)}-${datePart.slice(6, 8)}`;
           events.push({ date: dateStr, summary: summaryMatch ? summaryMatch[1].trim() : '' });
         }
       }
@@ -366,7 +477,7 @@ export default function Irrigation() {
   const downloadICSForSchedule = (s) => {
     const pad = (n) => String(n).padStart(2, '0');
     const formatUTC = (d) => {
-      return d.getUTCFullYear() + pad(d.getUTCMonth()+1) + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+      return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
     };
 
     const events = [];
@@ -375,7 +486,7 @@ export default function Irrigation() {
       const daysInMonth = new Date(y, m, 0).getDate();
       for (let d = 1; d <= daysInMonth; d++) {
         const dt = new Date(y, m - 1, d);
-        const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()];
+        const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()];
         if (s.days.includes(weekday)) {
           const [hh, mm] = (s.time || '06:00').split(':').map(Number);
           const start = new Date(y, m - 1, d, hh, mm, 0);
@@ -389,7 +500,7 @@ export default function Irrigation() {
       let found = null;
       for (let i = 0; i < 14; i++) {
         const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-        const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()];
+        const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()];
         if (s.days.includes(weekday)) { found = dt; break; }
       }
       if (found) {
@@ -462,10 +573,49 @@ export default function Irrigation() {
       const currentCode = data.current_weather?.weathercode;
       const description = WMO_CODES[currentCode] || '';
 
-      setWeatherInfo({ data, willRain, description });
+      const result = { data, willRain, description };
+      setWeatherInfo(result);
+      return result;
     } catch (err) {
       console.error('Weather fetch error', err);
       setWeatherInfo(null);
+      return null;
+    }
+  };
+
+  // Fetch daily weather for a specific date (optionally include +/- windowDays)
+  const fetchWeatherForDate = async (dateStr, windowDays = 1) => {
+    try {
+      const lat = 7.2083;
+      const lon = 79.8358;
+      const d = new Date(dateStr);
+      const start = new Date(d);
+      start.setDate(d.getDate() - windowDays);
+      const end = new Date(d);
+      end.setDate(d.getDate() + windowDays);
+      const startISO = start.toISOString().slice(0, 10);
+      const endISO = end.toISOString().slice(0, 10);
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weathercode,precipitation_probability_max,temperature_2m_max&timezone=Asia%2FColombo&start_date=${startISO}&end_date=${endISO}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Failed to fetch day-weather');
+      const data = await res.json();
+      if (!data.daily || !data.daily.time) return null;
+      const days = data.daily.time.map((t, i) => {
+        const code = (data.daily.weathercode || [])[i];
+        const precip = (data.daily.precipitation_probability_max || data.daily.precipitation_probability || [])[i] ?? 0;
+        const tempMax = (data.daily.temperature_2m_max || [])[i];
+        return {
+          date: t,
+          weathercode: code,
+          precipProb: precip,
+          temp_max: tempMax,
+          willRain: (code >= 51) || (precip >= 60)
+        };
+      });
+      return { days };
+    } catch (err) {
+      console.error('fetchWeatherForDate error', err);
+      return null;
     }
   };
 
@@ -474,6 +624,31 @@ export default function Irrigation() {
     (async () => { if (!mounted) return; await fetchWeather(); })();
     return () => { mounted = false; };
   }, []);
+
+  // Poll weather periodically — if rain is detected while watering, stop all and notify
+  useEffect(() => {
+    let mounted = true;
+    const check = async () => {
+      try {
+        const res = await fetchWeather();
+        if (!mounted) return;
+        if (res?.willRain && anyActive) {
+          stopAll();
+          setToast('Rain detected — stopped active irrigation');
+          setTimeout(() => setToast(null), 3500);
+          const now = new Date();
+          const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+          setWaterLog(prev => [{ id: Date.now() + Math.random(), zone: 'All Zones', startTime: timeStr, duration: 0, date: now.toISOString().slice(0, 10), note: 'Stopped due to rain' }, ...prev]);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    const id = setInterval(() => { check().catch(() => { }); }, 60000);
+    check().catch(() => { });
+    return () => { mounted = false; clearInterval(id); };
+  }, [anyActive, stopAll]);
 
   // Close modals on Escape key when open
   useEffect(() => {
@@ -485,364 +660,452 @@ export default function Irrigation() {
 
   return (
     <>
-    <div className="flex flex-col gap-6 max-w-full mx-auto w-full pb-24 lg:pb-6">
+      <div className="flex flex-col gap-6 max-w-full mx-auto w-full pb-24 lg:pb-6">
 
-      {/* Critical Moisture Alerts */}
-      <div className="flex flex-col gap-2 mb-4">
-        {irrigationAreas.filter(a => a.moisture < 40).map(area => (
-          <div key={area.id} className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between text-red-700 text-sm animate-pulse">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-base">warning</span>
-              <span><strong>{area.name}</strong> has critically low moisture ({area.moisture}%)</span>
-            </div>
-            <button
-              onClick={() => toggleIrrigation(area.id)}
-              className="bg-red-600 text-white px-3 py-1 rounded-lg text-xs font-bold hover:bg-red-700 transition-colors"
-            >
-              Quick Water
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* Top Status Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#24A159] text-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider opacity-90">Total Areas</p>
-          <div className="mt-4">
-            <h2 className="text-3xl font-bold">{irrigationAreas.length} <span className="text-base font-medium opacity-90 mx-1">Zones</span></h2>
-            <p className="text-xs mt-1 opacity-80">Mapped irrigation sectors</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
-          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Active Now</p>
-          <div className="mt-4">
-            <h2 className="text-3xl font-bold text-sky-600">{irrigationAreas.filter(a => a.status === 'active').length} <span className="text-base font-medium text-on-surface-variant mx-1">Watering</span></h2>
-            <p className="text-xs mt-1 text-on-surface-variant">Currently running irrigation cycles</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
-          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Avg Moisture</p>
-          <div className="mt-4">
-            <h2 className="text-3xl font-bold text-on-surface">{Math.round(irrigationAreas.reduce((s, a) => s + a.moisture, 0) / irrigationAreas.length)}<span className="text-2xl">%</span></h2>
-            <p className="text-xs mt-1 text-on-surface-variant">Across all mapped zones</p>
-          </div>
-        </div>
-
-        <div className={`rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100 ${weatherInfo?.willRain ? 'bg-sky-50 border-sky-200 ring-2 ring-sky-300/40' : 'bg-white'}`}>
-          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Weather & Next</p>
-          <div className="mt-4">
-            <h2 className={`text-3xl font-bold ${weatherInfo?.willRain ? 'text-sky-600' : 'text-on-surface'}`}>
-              {weatherInfo?.data?.current_weather ? `${Math.round(weatherInfo.data.current_weather.temperature)}°C` : '—'}
-              {weatherInfo ? (
-                <span className="text-base font-medium opacity-90 mx-1">{weatherInfo.description || ''}</span>
-              ) : (
-                <button onClick={fetchWeather} className="text-xs text-sky-600 ml-2">Retry</button>
-              )}
-            </h2>
-            <p className="text-xs mt-1 text-on-surface-variant">
-              {weatherInfo?.willRain ? 'Rain expected — skip' : formatScheduleTime(getNextSchedule())}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Irrigation Control Card */}
-      <div className="bg-white rounded-[20px] p-6">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-100 flex items-center justify-center">
-              <span className="material-symbols-outlined text-sky-600 text-xl">water</span>
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-on-surface tracking-tight">Irrigation Control</h2>
-              <p className="text-xs text-on-surface-variant mt-0.5">Manage watering schedules for mapped areas</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {anyActive && (
-              <button
-                onClick={stopAll}
-                className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-100 transition-colors animate-pulse border border-red-200"
-              >
-                <span className="material-symbols-outlined text-sm">stop</span>
-                Stop All
-              </button>
-            )}
-            <button
-              onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm"
-            >
-              <span className="material-symbols-outlined text-sm">schedule</span>
-              Schedule All
-            </button>
-            <button
-              onClick={() => setIsHistoryOpen(true)}
-              className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
-            >
-              <span className="material-symbols-outlined text-sm">history</span>
-              History
-            </button>
-          </div>
-        </div>
-
-        {/* Zone Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {irrigationAreas.map(area => (
-            <div key={area.id} className={`rounded-2xl p-5 border transition-all ${area.status === 'active' ? 'bg-sky-50 border-sky-200 ring-2 ring-sky-300/40' : 'bg-surface-container-lowest border-zinc-100 hover:border-zinc-200'}`}>
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h4 className="text-sm font-bold text-on-surface">{area.name}</h4>
-                  <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${area.status === 'active' ? 'text-sky-600' : 'text-on-surface-variant'}`}>
-                    {area.status === 'active' ? '● Watering…' : '○ Idle'}
-                  </p>
-                </div>
-                <span className={`w-3 h-3 rounded-full mt-1 ${area.status === 'active' ? 'bg-sky-400 animate-pulse' : 'bg-zinc-200'}`}></span>
+        {/* Critical Moisture Alerts */}
+        <div className="flex flex-col gap-2 mb-4">
+          {irrigationAreas.filter(a => a.moisture < 40).map(area => (
+            <div key={area.id} className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between text-red-700 text-sm animate-pulse">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-base">warning</span>
+                <span><strong>{area.name}</strong> has critically low moisture ({area.moisture}%)</span>
               </div>
-
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Moisture</span>
-                  <span className={`text-xl font-semibold ${area.moisture < 40 ? 'text-red-500' : area.moisture < 60 ? 'text-amber-500' : 'text-[#24A159]'}`}>
-                    {area.moisture}<span className="text-sm font-normal text-on-surface-variant">%</span>
-                  </span>
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Duration</span>
-                  <div className="flex items-baseline gap-1">
-                    <input
-                      type="number"
-                      value={area.duration}
-                      onChange={(e) => updateDuration(area.id, e.target.value)}
-                      className="w-14 text-xl font-semibold text-on-surface bg-transparent border-b border-zinc-300 focus:border-sky-500 focus:outline-none text-center"
-                      min="1"
-                      max="120"
-                    />
-                    <span className="text-sm font-normal text-on-surface-variant">min</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Countdown or last watered */}
-              <div className="flex items-center text-[10px] mb-3">
-                {activeTimers[area.id] !== undefined ? (
-                  <span className="flex items-center gap-1 text-sky-600 font-bold">
-                    <span className="material-symbols-outlined text-xs">timer</span>
-                    {formatTimer(activeTimers[area.id])} remaining
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-xs">schedule</span>
-                    Last watered: {area.lastWatered}
-                  </span>
-                )}
-              </div>
-
-              {/* CHANGE 5: Moisture progress bar — animates live via transition-all duration-1000 */}
-              <div className="w-full bg-zinc-100 rounded-full h-1.5 mb-4">
-                <div
-                  className={`h-1.5 rounded-full transition-all duration-1000 ${
-                    area.moisture < 40 ? 'bg-red-400' :
-                    area.moisture < 60 ? 'bg-amber-400' :
-                    'bg-[#24A159]'
-                  }`}
-                  style={{ width: `${area.moisture}%` }}
-                ></div>
-              </div>
-
-              {/* Action Button */}
               <button
                 onClick={() => toggleIrrigation(area.id)}
-                className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                  area.status === 'active'
-                    ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
-                    : 'bg-primary text-white hover:bg-primary/90 shadow-sm'
-                }`}
+                className="bg-red-600 text-white px-3 py-1 rounded-lg text-xs font-bold hover:bg-red-700 transition-colors"
               >
-                <span className="material-symbols-outlined text-sm">
-                  {area.status === 'active' ? 'stop_circle' : 'water_drop'}
-                </span>
-                {area.status === 'active' ? 'Stop Watering' : 'Start Watering'}
+                Quick Water
               </button>
             </div>
           ))}
         </div>
 
-        {/* Quick Summary Bar */}
-        <div className="mt-5 bg-surface-container-low rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <div>
-              <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Total Areas</span>
-              <p className="text-lg font-bold text-on-surface">{irrigationAreas.length}</p>
-            </div>
-            <div>
-              <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Active Now</span>
-              <p className="text-lg font-bold text-sky-600">{irrigationAreas.filter(a => a.status === 'active').length}</p>
-            </div>
-            <div>
-              <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Avg Moisture</span>
-              <p className="text-lg font-bold text-on-surface">{Math.round(irrigationAreas.reduce((s, a) => s + a.moisture, 0) / irrigationAreas.length)}%</p>
-            </div>
-            <div>
-              <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Total Events</span>
-              <p className="text-lg font-bold text-on-surface">{waterLog.length}</p>
+        {/* Top Status Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-[#24A159] text-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider opacity-90">Total Areas</p>
+            <div className="mt-4">
+              <h2 className="text-3xl font-bold">{irrigationAreas.length} <span className="text-base font-medium opacity-90 mx-1">Zones</span></h2>
+              <p className="text-xs mt-1 opacity-80">Mapped irrigation sectors</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-            <span className="material-symbols-outlined text-sm">info</span>
-            Irrigation linked to map-defined sectors
+
+          <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
+            <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Active Now</p>
+            <div className="mt-4">
+              <h2 className="text-3xl font-bold text-sky-600">{irrigationAreas.filter(a => a.status === 'active').length} <span className="text-base font-medium text-on-surface-variant mx-1">Watering</span></h2>
+              <p className="text-xs mt-1 text-on-surface-variant">Currently running irrigation cycles</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
+            <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Avg Moisture</p>
+            <div className="mt-4">
+              <h2 className="text-3xl font-bold text-on-surface">{Math.round(irrigationAreas.reduce((s, a) => s + a.moisture, 0) / irrigationAreas.length)}<span className="text-2xl">%</span></h2>
+              <p className="text-xs mt-1 text-on-surface-variant">Across all mapped zones</p>
+            </div>
+          </div>
+
+          <div className={`rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100 ${weatherInfo?.willRain ? 'bg-sky-50 border-sky-200 ring-2 ring-sky-300/40' : 'bg-white'}`}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Weather & Next</p>
+            <div className="mt-4">
+              <h2 className={`text-3xl font-bold ${weatherInfo?.willRain ? 'text-sky-600' : 'text-on-surface'}`}>
+                {weatherInfo?.data?.current_weather ? `${Math.round(weatherInfo.data.current_weather.temperature)}°C` : '—'}
+                {weatherInfo ? (
+                  <span className="text-base font-medium opacity-90 mx-1">{weatherInfo.description || ''}</span>
+                ) : (
+                  <button onClick={fetchWeather} className="text-xs text-sky-600 ml-2">Retry</button>
+                )}
+              </h2>
+              <p className="text-xs mt-1 text-on-surface-variant">
+                {weatherInfo?.willRain ? 'Rain expected — skip' : formatScheduleTime(getNextSchedule())}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Schedule Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsModalOpen(false)} role="dialog" aria-modal="true">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center mb-5">
-              <h3 className="text-lg font-bold text-on-surface">Schedule Irrigation</h3>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={fetchSriLankaHolidays}
-                  disabled={isSyncingHolidays}
-                  className="flex items-center gap-2 bg-surface-container-high text-on-surface px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
-                >
-                  <span className="material-symbols-outlined text-sm">sync</span>
-                  {isSyncingHolidays ? 'Syncing…' : 'Sync Sri Lanka Calendar'}
-                </button>
-                <button
-                  onClick={() => setIsModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
-                >
-                  <span className="material-symbols-outlined text-sm">close</span>
-                </button>
+        {/* Main Irrigation Control Card */}
+        <div className="bg-white rounded-[20px] p-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-100 flex items-center justify-center">
+                <span className="material-symbols-outlined text-sky-600 text-xl">water</span>
               </div>
-            </div>
-
-            <div className="mb-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3">Upcoming Schedules</p>
-              {schedules.length === 0 ? (
-                <p className="text-sm text-on-surface-variant">No schedules set.</p>
-              ) : (
-                schedules.map(s => (
-                  <div key={s.id} className="flex items-center justify-between bg-surface-container-low rounded-xl p-3 mb-2">
-                    <div>
-                      {/* CHANGE 6: formatScheduleTime applied here */}
-                      <p className="text-sm font-bold text-on-surface">{formatScheduleTime(s.time)} — {s.zones}</p>
-                      <p className="text-xs text-on-surface-variant">{s.days.join(', ')}{s.month ? ' · ' + formatScheduleMonth(s.month) : ''}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => downloadICSForSchedule(s)}
-                        title="Export to calendar (.ics)"
-                        className="text-sky-500 hover:text-sky-700 transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-sm">file_download</span>
-                      </button>
-                      <button
-                        onClick={() => setSchedules(prev => prev.filter(x => x.id !== s.id))}
-                        className="text-red-400 hover:text-red-600 transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-sm">delete</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <AddScheduleForm onAdd={(newSchedule) => {
-              setSchedules(prev => [...prev, { ...newSchedule, id: Date.now() }]);
-            }} holidays={holidays} />
-
-            <button
-              onClick={() => setIsModalOpen(false)}
-              className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors"
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* CHANGE 7: History Modal — was completely missing, this is why the button did nothing */}
-      {isHistoryOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsHistoryOpen(false)} role="dialog" aria-modal="true">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[85vh] overflow-y-auto flex flex-col">
-            <div className="flex justify-between items-center mb-5">
               <div>
-                <h3 className="text-lg font-bold text-on-surface">Irrigation History</h3>
-                <p className="text-xs text-on-surface-variant mt-0.5">{waterLog.length} total events recorded</p>
+                <h2 className="text-xl font-bold text-on-surface tracking-tight">Irrigation Control</h2>
+                <p className="text-xs text-on-surface-variant mt-0.5">Manage watering schedules for mapped areas</p>
               </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {anyActive && (
+                <button
+                  onClick={stopAll}
+                  className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-100 transition-colors animate-pulse border border-red-200"
+                >
+                  <span className="material-symbols-outlined text-sm">stop</span>
+                  Stop All
+                </button>
+              )}
               <button
-                onClick={() => setIsHistoryOpen(false)}
-                className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
+                onClick={() => setIsModalOpen(true)}
+                className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm"
               >
-                <span className="material-symbols-outlined text-sm">close</span>
+                <span className="material-symbols-outlined text-sm">schedule</span>
+                Schedule All
+              </button>
+              <button
+                onClick={() => setIsHistoryOpen(true)}
+                className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-sm">history</span>
+                History
               </button>
             </div>
+          </div>
 
-            <div className="overflow-y-auto flex-1 flex flex-col gap-2 pr-1">
-              {waterLog.length === 0 ? (
-                <div className="text-center py-10">
-                  <span className="material-symbols-outlined text-4xl text-zinc-300">water_drop</span>
-                  <p className="text-sm text-on-surface-variant mt-2">No irrigation events yet.</p>
+          {/* Zone Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {irrigationAreas.map(area => (
+              <div key={area.id} className={`rounded-2xl p-5 border transition-all ${area.status === 'active' ? 'bg-sky-50 border-sky-200 ring-2 ring-sky-300/40' : 'bg-surface-container-lowest border-zinc-100 hover:border-zinc-200'}`}>
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-on-surface">{area.name}</h4>
+                    <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${area.status === 'active' ? 'text-sky-600' : 'text-on-surface-variant'}`}>
+                      {area.status === 'active' ? '● Watering…' : '○ Idle'}
+                    </p>
+                  </div>
+                  <span className={`w-3 h-3 rounded-full mt-1 ${area.status === 'active' ? 'bg-sky-400 animate-pulse' : 'bg-zinc-200'}`}></span>
                 </div>
-              ) : (
-                waterLog.map(log => (
-                  <div key={log.id} className="flex items-center justify-between bg-surface-container-low rounded-xl p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-sky-100 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-sky-600 text-sm">water_drop</span>
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-on-surface">{log.zone}</p>
-                        <p className="text-xs text-on-surface-variant">{log.date} · {log.startTime}</p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-on-surface">{log.duration} min</p>
-                      <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">Duration</p>
+
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Moisture</span>
+                    <span className={`text-xl font-semibold ${area.moisture < 40 ? 'text-red-500' : area.moisture < 60 ? 'text-amber-500' : 'text-[#24A159]'}`}>
+                      {area.moisture}<span className="text-sm font-normal text-on-surface-variant">%</span>
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Duration</span>
+                    <div className="flex items-baseline gap-1">
+                      <input
+                        type="number"
+                        value={area.duration}
+                        onChange={(e) => updateDuration(area.id, e.target.value)}
+                        className="w-14 text-xl font-semibold text-on-surface bg-transparent border-b border-zinc-300 focus:border-sky-500 focus:outline-none text-center"
+                        min="1"
+                        max="120"
+                      />
+                      <span className="text-sm font-normal text-on-surface-variant">min</span>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
+                </div>
 
-            <button
-              onClick={() => setIsHistoryOpen(false)}
-              className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors"
-            >
-              Close
-            </button>
+                {/* Countdown or last watered */}
+                <div className="flex items-center text-[10px] mb-3">
+                  {activeTimers[area.id] !== undefined ? (
+                    <span className="flex items-center gap-1 text-sky-600 font-bold">
+                      <span className="material-symbols-outlined text-xs">timer</span>
+                      {formatTimer(activeTimers[area.id])} remaining
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-on-surface-variant">
+                      <span className="material-symbols-outlined text-xs">schedule</span>
+                      Last watered: {area.lastWatered}
+                    </span>
+                  )}
+                </div>
+
+                {/* CHANGE 5: Moisture progress bar — animates live via transition-all duration-1000 */}
+                <div className="w-full bg-zinc-100 rounded-full h-1.5 mb-4">
+                  <div
+                    className={`h-1.5 rounded-full transition-all duration-1000 ${area.moisture < 40 ? 'bg-red-400' :
+                      area.moisture < 60 ? 'bg-amber-400' :
+                        'bg-[#24A159]'
+                      }`}
+                    style={{ width: `${area.moisture}%` }}
+                  ></div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-[10px] font-semibold">Target</label>
+                    <input
+                      type="number"
+                      value={area.moistureTarget}
+                      onChange={(e) => updateMoistureTarget(area.id, e.target.value)}
+                      className="w-16 text-sm px-2 py-1 rounded-lg border border-zinc-200"
+                      min="30"
+                      max="90"
+                    />
+                    <span className="text-xs text-on-surface-variant">%</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-semibold">Auto-water</span>
+                    <button onClick={() => toggleAutoWater(area.id)} className={`px-2 py-1 rounded-lg text-xs font-bold ${area.autoWaterEnabled ? 'bg-primary text-white' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                      {area.autoWaterEnabled ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Action Button */}
+                <button
+                  onClick={() => toggleIrrigation(area.id)}
+                  className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${area.status === 'active'
+                    ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
+                    : 'bg-primary text-white hover:bg-primary/90 shadow-sm'
+                    }`}
+                >
+                  <span className="material-symbols-outlined text-sm">
+                    {area.status === 'active' ? 'stop_circle' : 'water_drop'}
+                  </span>
+                  {area.status === 'active' ? 'Stop Watering' : 'Start Watering'}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Quick Summary Bar */}
+          <div className="mt-5 bg-surface-container-low rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-6">
+              <div>
+                <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Total Areas</span>
+                <p className="text-lg font-bold text-on-surface">{irrigationAreas.length}</p>
+              </div>
+              <div>
+                <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Active Now</span>
+                <p className="text-lg font-bold text-sky-600">{irrigationAreas.filter(a => a.status === 'active').length}</p>
+              </div>
+              <div>
+                <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Avg Moisture</span>
+                <p className="text-lg font-bold text-on-surface">{Math.round(irrigationAreas.reduce((s, a) => s + a.moisture, 0) / irrigationAreas.length)}%</p>
+              </div>
+              <div>
+                <span className="text-[10px] text-on-surface-variant uppercase font-medium tracking-wider">Total Events</span>
+                <p className="text-lg font-bold text-on-surface">{waterLog.length}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-on-surface-variant">
+              <span className="material-symbols-outlined text-sm">info</span>
+              Irrigation linked to map-defined sectors
+            </div>
           </div>
         </div>
-      )}
 
-    </div>
-    {toast && (
-      <div className="fixed bottom-6 right-6 z-50 bg-black text-white px-4 py-2 rounded-lg shadow">{toast}</div>
-    )}
-  </>
+        {/* Schedule Modal */}
+        {isModalOpen && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsModalOpen(false)} role="dialog" aria-modal="true">
+            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-5">
+                <h3 className="text-lg font-bold text-on-surface">Schedule Irrigation</h3>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={fetchSriLankaHolidays}
+                    disabled={isSyncingHolidays}
+                    className="flex items-center gap-2 bg-surface-container-high text-on-surface px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-sm">sync</span>
+                    {isSyncingHolidays ? 'Syncing…' : 'Sync Sri Lanka Calendar'}
+                  </button>
+                  <button
+                    onClick={() => setIsModalOpen(false)}
+                    className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-sm">close</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mb-5">
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3">Upcoming Schedules</p>
+                {schedules.length === 0 ? (
+                  <p className="text-sm text-on-surface-variant">No schedules set.</p>
+                ) : (
+                  schedules.map(s => (
+                    <div key={s.id} className="flex items-center justify-between bg-surface-container-low rounded-xl p-3 mb-2">
+                      <div>
+                        {/* CHANGE 6: formatScheduleTime applied here */}
+                        <p className="text-sm font-bold text-on-surface">{formatScheduleTime(s.time)} — {s.zones}</p>
+                        <p className="text-xs text-on-surface-variant">{s.days.join(', ')}{s.month ? ' · ' + formatScheduleMonth(s.month) : ''}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => downloadICSForSchedule(s)}
+                          title="Export to calendar (.ics)"
+                          className="text-sky-500 hover:text-sky-700 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-sm">file_download</span>
+                        </button>
+                        <button
+                          onClick={() => setSchedules(prev => prev.filter(x => x.id !== s.id))}
+                          className="text-red-400 hover:text-red-600 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-sm">delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <AddScheduleForm onAdd={(newSchedule) => {
+                setSchedules(prev => [...prev, { ...newSchedule, id: Date.now() }]);
+              }} holidays={holidays} fetchWeatherForDate={fetchWeatherForDate} />
+
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* CHANGE 7: History Modal — was completely missing, this is why the button did nothing */}
+        {isHistoryOpen && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsHistoryOpen(false)} role="dialog" aria-modal="true">
+            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[85vh] overflow-y-auto flex flex-col">
+              <div className="flex justify-between items-center mb-5">
+                <div>
+                  <h3 className="text-lg font-bold text-on-surface">Irrigation History</h3>
+                  <p className="text-xs text-on-surface-variant mt-0.5">{waterLog.length} total events recorded</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setShowWeeklyReport(prev => !prev)}
+                    className="px-3 py-1 rounded-lg bg-surface-container-high text-xs font-bold hover:bg-surface-container transition-colors"
+                  >
+                    Weekly Report
+                  </button>
+                  <button
+                    onClick={() => setIsHistoryOpen(false)}
+                    className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-sm">close</span>
+                  </button>
+                </div>
+              </div>
+
+              {showWeeklyReport && (
+                (() => {
+                  const rpt = generateWeeklyReport();
+                  return (
+                    <div className="mb-4 bg-surface-container-low rounded-xl p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <p className="text-sm font-bold">Weekly Report</p>
+                          <p className="text-xs text-on-surface-variant">{rpt.startISO} → {rpt.endISO}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button onClick={copyWeeklyReport} className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-bold">Copy report</button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-on-surface-variant">Total sessions</p>
+                          <p className="font-bold">{rpt.totalSessions}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-on-surface-variant">Total water used</p>
+                          <p className="font-bold">{rpt.totalLitres} L</p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="text-xs text-on-surface-variant">Rain-skipped events</p>
+                          <p className="font-bold">{rpt.rainSkipped}</p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="text-xs text-on-surface-variant">Top zones</p>
+                          <ol className="list-decimal list-inside text-sm">
+                            {rpt.zonesRank.slice(0, 5).map(z => (
+                              <li key={z.zone}>{z.zone} — {z.litres} L</li>
+                            ))}
+                          </ol>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+
+              <div className="overflow-y-auto flex-1 flex flex-col gap-2 pr-1">
+                {waterLog.length === 0 ? (
+                  <div className="text-center py-10">
+                    <span className="material-symbols-outlined text-4xl text-zinc-300">water_drop</span>
+                    <p className="text-sm text-on-surface-variant mt-2">No irrigation events yet.</p>
+                  </div>
+                ) : (
+                  waterLog.map(log => (
+                    <div key={log.id} className="flex items-center justify-between bg-surface-container-low rounded-xl p-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-sky-100 flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-sky-600 text-sm">water_drop</span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-on-surface">{log.zone}</p>
+                          <p className="text-xs text-on-surface-variant">{log.date} · {log.startTime}</p>
+                          {log.note && (
+                            <p className="text-xs text-on-surface-variant mt-1">{log.note}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-bold text-on-surface">{log.duration} min</p>
+                        <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">Duration</p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <button
+                onClick={() => setIsHistoryOpen(false)}
+                className="mt-4 w-full py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+      </div>
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-black text-white px-4 py-2 rounded-lg shadow">{toast}</div>
+      )}
+    </>
   );
 }
 
 
-function AddScheduleForm({ onAdd, holidays }) {
+function AddScheduleForm({ onAdd, holidays, fetchWeatherForDate }) {
   const [time, setTime] = useState('06:00');
   const [zones, setZones] = useState('All Zones');
-  const todayMap = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const todayMap = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const getTodayAbbrev = () => todayMap[new Date().getDay()];
   const [days, setDays] = useState(() => [getTodayAbbrev()]);
   const [month, setMonth] = useState(() => {
     const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
 
   const [selectedDate, setSelectedDate] = useState(null);
   const [clickedHolidayName, setClickedHolidayName] = useState(null);
+
+  const [forecastPreview, setForecastPreview] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!selectedDate || !fetchWeatherForDate) { setForecastPreview(null); return; }
+    (async () => {
+      try {
+        const res = await fetchWeatherForDate(selectedDate, 1);
+        if (mounted) setForecastPreview(res);
+      } catch {
+        if (mounted) setForecastPreview(null);
+      }
+    })();
+    return () => { mounted = false; };
+  }, [selectedDate, fetchWeatherForDate]);
 
   const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -858,7 +1121,7 @@ function AddScheduleForm({ onAdd, holidays }) {
     setDays([getTodayAbbrev()]);
     setMonth(() => {
       const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     });
     setSelectedDate(null);
   };
@@ -879,7 +1142,7 @@ function AddScheduleForm({ onAdd, holidays }) {
   };
 
   const monthDate = parseMonthToDate(month);
-  const monthNamesFull = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const monthNamesFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // daysInMonth not required by the compact calendar implementation
 
   return (
@@ -923,7 +1186,7 @@ function AddScheduleForm({ onAdd, holidays }) {
         </div>
 
         <div className="grid grid-cols-7 gap-1 text-[9px] text-on-surface-variant mb-1">
-          {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
             <div key={d} className="text-center font-semibold">{d}</div>
           ))}
         </div>
@@ -936,10 +1199,10 @@ function AddScheduleForm({ onAdd, holidays }) {
               const dayOffset = idx - firstDay + 1;
               const dt = new Date(monthDate.getFullYear(), monthDate.getMonth(), dayOffset);
               const isCurrent = dt.getMonth() === monthDate.getMonth();
-              const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+              const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
               const matched = (holidays || []).filter(h => h.date === dateStr);
               const isHoliday = matched.length > 0;
-              const isToday = dateStr === (new Date()).toISOString().slice(0,10);
+              const isToday = dateStr === (new Date()).toISOString().slice(0, 10);
               const isSelected = dateStr === selectedDate;
               return (
                 <button
@@ -951,7 +1214,7 @@ function AddScheduleForm({ onAdd, holidays }) {
                     // make calendar act as month picker: sync month to clicked date
                     setMonth(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
                   }}
-                  title={isHoliday ? matched.map(m=>m.summary).join(', ') : ''}
+                  title={isHoliday ? matched.map(m => m.summary).join(', ') : ''}
                   className={`w-full p-1 text-center rounded ${!isCurrent ? 'text-on-surface-variant' : 'text-on-surface'} ${isHoliday ? 'bg-red-50 text-red-600' : ''} ${isSelected ? 'bg-primary text-white' : ''} ${isToday ? 'ring-1 ring-sky-200' : ''}`}
                 >
                   {dt.getDate()}
@@ -961,6 +1224,20 @@ function AddScheduleForm({ onAdd, holidays }) {
             return cells;
           })()}
         </div>
+        {selectedDate && (
+          <div className="mt-2">
+            {forecastPreview ? (
+              (() => {
+                const day = forecastPreview.days?.find(d => d.date === selectedDate) || forecastPreview.days?.[Math.floor((forecastPreview.days?.length || 1) / 2)];
+                if (!day) return <div className="text-xs text-on-surface-variant">No forecast available</div>;
+                const label = `${Math.round(day.temp_max)}°C · ${Math.round(day.precipProb || 0)}% ${((day.precipProb || 0) >= 60 || day.weathercode >= 51) ? 'rain likely' : 'rain unlikely'}`;
+                return <div className="text-sm font-medium">{label}</div>;
+              })()
+            ) : (
+              <div className="text-xs text-on-surface-variant">Loading forecast…</div>
+            )}
+          </div>
+        )}
         {clickedHolidayName && (
           <div className="text-xs text-red-600 mt-1">{clickedHolidayName}</div>
         )}
@@ -971,11 +1248,10 @@ function AddScheduleForm({ onAdd, holidays }) {
           <button
             key={day}
             onClick={() => toggleDay(day)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-              days.includes(day)
-                ? 'bg-primary text-white'
-                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'
-            }`}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${days.includes(day)
+              ? 'bg-primary text-white'
+              : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'
+              }`}
           >
             {day}
           </button>
