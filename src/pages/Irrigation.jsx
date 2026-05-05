@@ -175,7 +175,7 @@ export default function Irrigation() {
   };
 
   // CHANGE 3: New helper — slowly decays moisture back to baseline after watering stops
-  const startMoistureDecay = (id, baseline) => {
+  const startMoistureDecay = React.useCallback((id, baseline) => {
     const decayInterval = setInterval(() => {
       setIrrigationAreas(prev => {
         const target = prev.find(a => a.id === id);
@@ -188,11 +188,11 @@ export default function Irrigation() {
         );
       });
     }, 8000);
-  };
+  }, []);
 
   // CHANGE 4: Full rewrite — adds moisture rise during watering + decay after + proper interval cleanup
-  const toggleIrrigation = (id) => {
-    const area = irrigationAreas.find(a => a.id === id);
+  const toggleIrrigation = React.useCallback((id) => {
+    const area = irrigationAreasRef.current.find(a => a.id === id);
     if (!area) return;
 
     if (area.status === 'idle' && weatherInfo?.willRain) {
@@ -272,7 +272,58 @@ export default function Irrigation() {
       ]);
       startMoistureDecay(id, area.baselineMoisture ?? area.moisture);
     }
-  };
+  }, [weatherInfo, startMoistureDecay]);
+
+  // keep a ref to the latest toggleIrrigation to be callable from effects
+  const toggleIrrigationRef = useRef(null);
+  useEffect(() => { toggleIrrigationRef.current = toggleIrrigation; }, [toggleIrrigation]);
+
+  // Schedule runner: check schedules every 15s and run matching schedules once per day
+  const scheduleLastRunRef = useRef({});
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const timeStr = `${hh}:${mm}`;
+      const dateStr = now.toISOString().slice(0,10);
+      const monthStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+      const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];
+
+      if (!schedules || schedules.length === 0) return;
+      for (const s of schedules) {
+        if (!s.time || s.time !== timeStr) continue;
+        if (s.days && s.days.length > 0 && !s.days.includes(weekday)) continue;
+        // check specificDate first
+        if (s.specificDate && s.specificDate !== dateStr) continue;
+        // check month constraint
+        if (s.month && s.month !== monthStr) continue;
+
+        // prevent multiple runs for same schedule on same date
+        const last = scheduleLastRunRef.current[s.id];
+        if (last === dateStr) continue;
+        scheduleLastRunRef.current[s.id] = dateStr;
+
+        // run schedule: all zones or a named zone
+        const runner = toggleIrrigationRef.current;
+        if (!runner) continue;
+        if (s.zones === 'All Zones') {
+          (irrigationAreasRef.current || []).forEach(area => {
+            if (area.status !== 'active') runner(area.id);
+          });
+        } else {
+          const target = (irrigationAreasRef.current || []).find(a => a.name === s.zones);
+          if (target && target.status !== 'active') runner(target.id);
+        }
+      }
+    };
+
+    // initial immediate check, then periodic
+    const id = setInterval(tick, 15000);
+    // run once on mount
+    tick();
+    return () => clearInterval(id);
+  }, [schedules]);
 
   // --- Calendar sync & ICS export ---
   const parseICS = (txt) => {
@@ -486,12 +537,14 @@ export default function Irrigation() {
             <h2 className={`text-3xl font-bold ${weatherInfo?.willRain ? 'text-sky-600' : 'text-on-surface'}`}>
               {weatherInfo?.data?.current_weather ? `${Math.round(weatherInfo.data.current_weather.temperature)}°C` : '—'}
               {weatherInfo ? (
-                <span className="text-base font-medium opacity-90 mx-1">{weatherInfo.description || formatScheduleTime(getNextSchedule())}</span>
+                <span className="text-base font-medium opacity-90 mx-1">{weatherInfo.description || ''}</span>
               ) : (
                 <button onClick={fetchWeather} className="text-xs text-sky-600 ml-2">Retry</button>
               )}
             </h2>
-            <p className="text-xs mt-1 text-on-surface-variant">{weatherInfo?.willRain ? 'Avoid watering' : 'Next irrigation cycle'}</p>
+            <p className="text-xs mt-1 text-on-surface-variant">
+              {weatherInfo?.willRain ? 'Rain expected — skip' : formatScheduleTime(getNextSchedule())}
+            </p>
           </div>
         </div>
       </div>
@@ -895,6 +948,8 @@ function AddScheduleForm({ onAdd, holidays }) {
                   onClick={() => {
                     setSelectedDate(dateStr);
                     setClickedHolidayName(isHoliday ? matched.map(m => m.summary).join(', ') : null);
+                    // make calendar act as month picker: sync month to clicked date
+                    setMonth(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
                   }}
                   title={isHoliday ? matched.map(m=>m.summary).join(', ') : ''}
                   className={`w-full p-1 text-center rounded ${!isCurrent ? 'text-on-surface-variant' : 'text-on-surface'} ${isHoliday ? 'bg-red-50 text-red-600' : ''} ${isSelected ? 'bg-primary text-white' : ''} ${isToday ? 'ring-1 ring-sky-200' : ''}`}
