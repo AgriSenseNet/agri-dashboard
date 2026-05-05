@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
@@ -6,6 +5,7 @@ import Map from './pages/Map';
 import Fleet from './pages/Fleet';
 import Sensors from './pages/Sensors';
 import Irrigation from './pages/Irrigation';
+import Alerts from './pages/Alerts';
 import Login from './pages/Login';
 import DashboardPage from './pages/page';
 
@@ -15,7 +15,6 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-
         {/* PUBLIC */}
         <Route path="/login" element={<Login />} />
 
@@ -25,7 +24,6 @@ function App() {
             <Layout />
           </ProtectedRoute>
         }>
-
           <Route index element={<Dashboard />} />
 
           <Route path="dashboard" element={<Navigate to="/" replace />} />
@@ -56,6 +54,11 @@ function App() {
             </ProtectedRoute>
           } />
 
+          <Route path="alerts" element={
+            <ProtectedRoute allowedRoles={["admin", "farmer", "analyst"]}>
+              <Alerts />
+            </ProtectedRoute>
+          } />
         </Route>
       </Routes>
     </BrowserRouter>

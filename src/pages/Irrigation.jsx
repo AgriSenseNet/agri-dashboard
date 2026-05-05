@@ -174,8 +174,23 @@ export default function Irrigation() {
     }
   };
 
+  const startMoistureDecay = React.useCallback((id, baseline) => {
+    const decayInterval = setInterval(() => {
+      setIrrigationAreas(prev => {
+        const target = prev.find(a => a.id === id);
+        if (!target || target.status === 'active' || target.moisture <= baseline) {
+          clearInterval(decayInterval);
+          return prev;
+        }
+        return prev.map(a =>
+          a.id === id ? { ...a, moisture: Math.max(baseline, a.moisture - 1) } : a
+        );
+      });
+    }, 8000);
+  }, []);
+
   const stopAll = React.useCallback(() => {
-    const currentAreas = irrigationAreasRef.current || irrigationAreas;
+    const currentAreas = irrigationAreasRef.current;
     const activeAreas = currentAreas.filter(a => a.status === 'active');
     const activeIds = activeAreas.map(a => a.id);
     if (activeIds.length === 0) return;
@@ -214,7 +229,7 @@ export default function Irrigation() {
 
     setToast('Stopped all irrigation');
     setTimeout(() => setToast(null), 3000);
-  }, []);
+  }, [startMoistureDecay]);
 
   const getNextSchedule = () => {
     if (schedules.length === 0) return "None";
@@ -244,22 +259,6 @@ export default function Irrigation() {
     const s = seconds % 60;
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
-
-  // CHANGE 3: New helper — slowly decays moisture back to baseline after watering stops
-  const startMoistureDecay = React.useCallback((id, baseline) => {
-    const decayInterval = setInterval(() => {
-      setIrrigationAreas(prev => {
-        const target = prev.find(a => a.id === id);
-        if (!target || target.status === 'active' || target.moisture <= baseline) {
-          clearInterval(decayInterval);
-          return prev;
-        }
-        return prev.map(a =>
-          a.id === id ? { ...a, moisture: Math.max(baseline, a.moisture - 1) } : a
-        );
-      });
-    }, 8000);
-  }, []);
 
   // CHANGE 4: Full rewrite — adds moisture rise during watering + decay after + proper interval cleanup
   const toggleIrrigation = React.useCallback((id) => {
@@ -584,7 +583,7 @@ export default function Irrigation() {
   };
 
   // Fetch daily weather for a specific date (optionally include +/- windowDays)
-  const fetchWeatherForDate = async (dateStr, windowDays = 1) => {
+  async function fetchWeatherForDate(dateStr, windowDays = 1) {
     try {
       const lat = 7.2083;
       const lon = 79.8358;
@@ -617,7 +616,7 @@ export default function Irrigation() {
       console.error('fetchWeatherForDate error', err);
       return null;
     }
-  };
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -1095,7 +1094,7 @@ function AddScheduleForm({ onAdd, holidays, fetchWeatherForDate }) {
 
   useEffect(() => {
     let mounted = true;
-    if (!selectedDate || !fetchWeatherForDate) { setForecastPreview(null); return; }
+    if (!selectedDate || !fetchWeatherForDate) return;
     (async () => {
       try {
         const res = await fetchWeatherForDate(selectedDate, 1);
@@ -1124,6 +1123,7 @@ function AddScheduleForm({ onAdd, holidays, fetchWeatherForDate }) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     });
     setSelectedDate(null);
+    setForecastPreview(null);
   };
 
   // Month preview helpers (show dates for the selected month and allow month navigation)

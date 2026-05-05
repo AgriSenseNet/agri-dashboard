@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const SensorContext = createContext(null);
@@ -53,7 +54,9 @@ export function SensorProvider({ children }) {
   useEffect(() => {
     try {
       localStorage.setItem(SENSORS_STORAGE_KEY, JSON.stringify(sensors));
-    } catch {}
+    } catch {
+      // Ignore localStorage write errors.
+    }
   }, [sensors]);
 
   const startWatering = (areaId) => {
