@@ -4,6 +4,49 @@ const LS_SCHEDULES = 'agri:schedules';
 const LS_WATERLOG = 'agri:waterlog';
 const LS_HOLIDAYS = 'agri:holidays';
 
+const DEFAULT_SCHEDULES = [
+  { id: 1, time: "06:00", zones: "All Zones", days: ["Mon", "Wed", "Fri"] }
+];
+
+const DEFAULT_WATERLOG = [
+  { id: 1, zone: 'Area 2 – Tomato Section', startTime: '08:30 AM', duration: 20, date: 'Today' },
+  { id: 2, zone: 'North Sector – Herb Beds', startTime: '06:00 AM', duration: 10, date: 'Today' },
+  { id: 3, zone: 'Area 1 – Spinach Garden', startTime: '06:45 PM', duration: 15, date: 'Yesterday' },
+  { id: 4, zone: 'Area 4 – Root Vegetables', startTime: '12:15 PM', duration: 25, date: 'Yesterday' }
+];
+
+// WMO weather code -> human readable
+const WMO_CODES = {
+  0: 'Clear sky',
+  1: 'Mainly clear',
+  2: 'Partly cloudy',
+  3: 'Overcast',
+  45: 'Fog',
+  48: 'Depositing rime fog',
+  51: 'Light drizzle',
+  53: 'Moderate drizzle',
+  55: 'Dense drizzle',
+  56: 'Freezing drizzle (light)',
+  57: 'Freezing drizzle (dense)',
+  61: 'Slight rain',
+  63: 'Moderate rain',
+  65: 'Heavy rain',
+  66: 'Freezing rain (light)',
+  67: 'Freezing rain (heavy)',
+  71: 'Snow fall (slight)',
+  73: 'Snow fall (moderate)',
+  75: 'Snow fall (heavy)',
+  77: 'Snow grains',
+  80: 'Slight rain showers',
+  81: 'Moderate rain showers',
+  82: 'Violent rain showers',
+  85: 'Slight snow showers',
+  86: 'Heavy snow showers',
+  95: 'Thunderstorm',
+  96: 'Thunderstorm with slight hail',
+  99: 'Thunderstorm with heavy hail'
+};
+
 const loadLS = (key, fallback) => {
   try {
     const v = localStorage.getItem(key);
@@ -29,20 +72,10 @@ export default function Irrigation() {
     { id: 3, name: 'North Sector – Herb Beds', status: 'idle', moisture: 71, duration: 10, lastWatered: '1 hour ago', baselineMoisture: 71 },
     { id: 4, name: 'Area 4 – Root Vegetables', status: 'idle', moisture: 35, duration: 25, lastWatered: '8 hours ago', baselineMoisture: 35 },
   ]);
-
-  const DEFAULT_SCHEDULES = [
-    { id: 1, time: "06:00", zones: "All Zones", days: ["Mon", "Wed", "Fri"] }
-  ];
   const [schedules, setSchedules] = useState(() => loadLS(LS_SCHEDULES, DEFAULT_SCHEDULES));
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const DEFAULT_WATERLOG = [
-    { id: 1, zone: 'Area 2 – Tomato Section', startTime: '08:30 AM', duration: 20, date: 'Today' },
-    { id: 2, zone: 'North Sector – Herb Beds', startTime: '06:00 AM', duration: 10, date: 'Today' },
-    { id: 3, zone: 'Area 1 – Spinach Garden', startTime: '06:45 PM', duration: 15, date: 'Yesterday' },
-    { id: 4, zone: 'Area 4 – Root Vegetables', startTime: '12:15 PM', duration: 25, date: 'Yesterday' }
-  ];
   const [waterLog, setWaterLog] = useState(() => loadLS(LS_WATERLOG, DEFAULT_WATERLOG));
 
   useEffect(() => saveLS(LS_SCHEDULES, schedules), [schedules]);
@@ -60,6 +93,9 @@ export default function Irrigation() {
   // CHANGE 2: New state to track moisture rise intervals
   const moistureIntervals = useRef({});
   const countdownIntervals = useRef({});
+  // keep a ref to the latest irrigationAreas to avoid stale closures
+  const irrigationAreasRef = useRef(irrigationAreas);
+  useEffect(() => { irrigationAreasRef.current = irrigationAreas; }, [irrigationAreas]);
 
   const updateDuration = (id, newDuration) => {
     setIrrigationAreas(prev =>
@@ -68,8 +104,11 @@ export default function Irrigation() {
   };
 
   const stopAll = () => {
-    const activeIds = irrigationAreas.filter(a => a.status === 'active').map(a => a.id);
+    const currentAreas = irrigationAreasRef.current || irrigationAreas;
+    const activeAreas = currentAreas.filter(a => a.status === 'active');
+    const activeIds = activeAreas.map(a => a.id);
     if (activeIds.length === 0) return;
+
     // clear intervals
     activeIds.forEach(id => {
       if (countdownIntervals.current && countdownIntervals.current[id]) {
@@ -91,14 +130,15 @@ export default function Irrigation() {
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     setWaterLog(prev => {
-      const events = irrigationAreas.filter(a => a.status === 'active').map(a => ({ id: Date.now() + Math.random(), zone: a.name, startTime: timeStr, duration: a.duration, date: 'Today' }));
+      const events = activeAreas.map(a => ({ id: Date.now() + Math.random(), zone: a.name, startTime: timeStr, duration: a.duration, date: 'Today' }));
       return [...events, ...prev];
     });
 
     setIrrigationAreas(prev => prev.map(a => a.status === 'active' ? { ...a, status: 'idle' } : a));
-    activeIds.forEach(id => {
-      const area = irrigationAreas.find(a => a.id === id);
-      startMoistureDecay(id, area?.baselineMoisture ?? area?.moisture);
+
+    // start decay based on snapshot of active areas (avoid stale closure)
+    activeAreas.forEach(area => {
+      startMoistureDecay(area.id, area.baselineMoisture ?? area.moisture);
     });
 
     setToast('Stopped all irrigation');
@@ -236,8 +276,10 @@ export default function Irrigation() {
 
   // --- Calendar sync & ICS export ---
   const parseICS = (txt) => {
+    // unfold folded lines per RFC 5545 (lines that continue start with space or tab)
+    const unfolded = String(txt).replace(/\r\n[ \t]/g, '');
     const events = [];
-    const blocks = txt.split('BEGIN:VEVENT');
+    const blocks = unfolded.split('BEGIN:VEVENT');
     for (let i = 1; i < blocks.length; i++) {
       const block = blocks[i];
       const summaryMatch = block.match(/SUMMARY:(.+)/);
@@ -344,34 +386,42 @@ export default function Irrigation() {
   const anyActive = irrigationAreas.some(a => a.status === 'active');
 
   // Fetch Open-Meteo weather for Negombo, Sri Lanka to detect rain
-  useEffect(() => {
-    const fetchWeather = async () => {
-      try {
-        const lat = 7.2083; // Negombo approx
-        const lon = 79.8358;
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=weathercode,precipitation_probability&current_weather=true&timezone=Asia%2FColombo&forecast_days=2`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Weather fetch failed');
-        const data = await res.json();
+  const fetchWeather = async () => {
+    try {
+      const lat = 7.2083; // Negombo approx
+      const lon = 79.8358;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=weathercode,precipitation_probability&current_weather=true&timezone=Asia%2FColombo&forecast_days=2`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Weather fetch failed');
+      const data = await res.json();
 
-        const times = data.hourly?.time || [];
-        const codes = data.hourly?.weathercode || [];
-        const probs = data.hourly?.precipitation_probability || [];
-        const now = new Date();
-        let startIdx = times.findIndex(t => new Date(t) >= now);
-        if (startIdx === -1) startIdx = 0;
-        const endIdx = Math.min(times.length, startIdx + 12);
-        const codesSlice = codes.slice(startIdx, endIdx);
-        const probsSlice = probs.slice(startIdx, endIdx);
-        const rainByCode = codesSlice.some(c => c >= 51);
-        const rainByProb = probsSlice.some(p => p >= 60);
-        const willRain = rainByCode || rainByProb;
-        setWeatherInfo({ data, willRain });
-      } catch (err) {
-        console.error('Weather fetch error', err);
-      }
-    };
-    fetchWeather();
+      const times = data.hourly?.time || [];
+      const codes = data.hourly?.weathercode || [];
+      const probs = data.hourly?.precipitation_probability || [];
+      const now = new Date();
+      let startIdx = times.findIndex(t => new Date(t) >= now);
+      if (startIdx === -1) startIdx = 0;
+      const endIdx = Math.min(times.length, startIdx + 12);
+      const codesSlice = codes.slice(startIdx, endIdx);
+      const probsSlice = probs.slice(startIdx, endIdx);
+      const rainByCode = codesSlice.some(c => c >= 51);
+      const rainByProb = probsSlice.some(p => p >= 60);
+      const willRain = rainByCode || rainByProb;
+
+      const currentCode = data.current_weather?.weathercode;
+      const description = WMO_CODES[currentCode] || '';
+
+      setWeatherInfo({ data, willRain, description });
+    } catch (err) {
+      console.error('Weather fetch error', err);
+      setWeatherInfo(null);
+    }
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => { if (!mounted) return; await fetchWeather(); })();
+    return () => { mounted = false; };
   }, []);
 
   // Close modals on Escape key when open
@@ -435,7 +485,11 @@ export default function Irrigation() {
           <div className="mt-4">
             <h2 className={`text-3xl font-bold ${weatherInfo?.willRain ? 'text-sky-600' : 'text-on-surface'}`}>
               {weatherInfo?.data?.current_weather ? `${Math.round(weatherInfo.data.current_weather.temperature)}°C` : '—'}
-              <span className="text-base font-medium opacity-90 mx-1">{weatherInfo?.willRain ? 'Rain expected' : formatScheduleTime(getNextSchedule())}</span>
+              {weatherInfo ? (
+                <span className="text-base font-medium opacity-90 mx-1">{weatherInfo.description || formatScheduleTime(getNextSchedule())}</span>
+              ) : (
+                <button onClick={fetchWeather} className="text-xs text-sky-600 ml-2">Retry</button>
+              )}
             </h2>
             <p className="text-xs mt-1 text-on-surface-variant">{weatherInfo?.willRain ? 'Avoid watering' : 'Next irrigation cycle'}</p>
           </div>
@@ -735,6 +789,7 @@ function AddScheduleForm({ onAdd, holidays }) {
   });
 
   const [selectedDate, setSelectedDate] = useState(null);
+  const [clickedHolidayName, setClickedHolidayName] = useState(null);
 
   const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -744,7 +799,7 @@ function AddScheduleForm({ onAdd, holidays }) {
 
   const handleAdd = () => {
     if (days.length === 0) return;
-    onAdd({ time, zones, days, month });
+    onAdd({ time, zones, days, month, specificDate: selectedDate });
     setTime('06:00');
     setZones('All Zones');
     setDays([getTodayAbbrev()]);
@@ -752,6 +807,7 @@ function AddScheduleForm({ onAdd, holidays }) {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`;
     });
+    setSelectedDate(null);
   };
 
   // Month preview helpers (show dates for the selected month and allow month navigation)
@@ -836,7 +892,10 @@ function AddScheduleForm({ onAdd, holidays }) {
                 <button
                   key={dateStr}
                   type="button"
-                  onClick={() => setSelectedDate(dateStr)}
+                  onClick={() => {
+                    setSelectedDate(dateStr);
+                    setClickedHolidayName(isHoliday ? matched.map(m => m.summary).join(', ') : null);
+                  }}
                   title={isHoliday ? matched.map(m=>m.summary).join(', ') : ''}
                   className={`w-full p-1 text-center rounded ${!isCurrent ? 'text-on-surface-variant' : 'text-on-surface'} ${isHoliday ? 'bg-red-50 text-red-600' : ''} ${isSelected ? 'bg-primary text-white' : ''} ${isToday ? 'ring-1 ring-sky-200' : ''}`}
                 >
@@ -847,6 +906,9 @@ function AddScheduleForm({ onAdd, holidays }) {
             return cells;
           })()}
         </div>
+        {clickedHolidayName && (
+          <div className="text-xs text-red-600 mt-1">{clickedHolidayName}</div>
+        )}
       </div>
 
       <div className="flex gap-1.5 flex-wrap mb-4">
