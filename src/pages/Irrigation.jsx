@@ -8,7 +8,7 @@ const loadLS = (key, fallback) => {
   try {
     const v = localStorage.getItem(key);
     return v ? JSON.parse(v) : fallback;
-  } catch (e) {
+  } catch {
     return fallback;
   }
 };
@@ -16,7 +16,9 @@ const loadLS = (key, fallback) => {
 const saveLS = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {}
+  } catch {
+    // ignore localStorage write errors
+  }
 };
 
 export default function Irrigation() {
@@ -315,7 +317,8 @@ export default function Irrigation() {
     ];
 
     for (const ev of events) {
-      const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}@agri-dashboard`;
+      // Use deterministic UID based on event start and schedule id
+      const uid = `${s.id || 'sch'}-${ev.start.getTime()}@agri-dashboard`;
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:${uid}`);
       lines.push(`DTSTAMP:${formatUTC(new Date())}`);
@@ -330,7 +333,8 @@ export default function Irrigation() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `schedule-${s.id || Date.now()}.ics`;
+    const filename = `schedule-${s.id || events[0].start.getTime()}.ics`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -370,13 +374,13 @@ export default function Irrigation() {
     fetchWeather();
   }, []);
 
-  // Close schedule modal on Escape key when open
+  // Close modals on Escape key when open
   useEffect(() => {
-    if (!isModalOpen) return;
-    const onKey = (e) => { if (e.key === 'Escape') setIsModalOpen(false); };
+    if (!isModalOpen && !isHistoryOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') { setIsModalOpen(false); setIsHistoryOpen(false); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isModalOpen]);
+  }, [isModalOpen, isHistoryOpen]);
 
   return (
     <>
@@ -588,8 +592,8 @@ export default function Irrigation() {
 
       {/* Schedule Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setIsModalOpen(false)} role="dialog" aria-modal="true">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsModalOpen(false)} role="dialog" aria-modal="true">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-lg font-bold text-on-surface">Schedule Irrigation</h3>
               <div className="flex items-center gap-2">
@@ -658,8 +662,8 @@ export default function Irrigation() {
 
       {/* CHANGE 7: History Modal — was completely missing, this is why the button did nothing */}
       {isHistoryOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[80vh] flex flex-col">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start md:items-center justify-center p-4 overflow-auto" onClick={() => setIsHistoryOpen(false)} role="dialog" aria-modal="true">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl max-h-[85vh] overflow-y-auto flex flex-col">
             <div className="flex justify-between items-center mb-5">
               <div>
                 <h3 className="text-lg font-bold text-on-surface">Irrigation History</h3>
@@ -767,11 +771,7 @@ function AddScheduleForm({ onAdd, holidays }) {
 
   const monthDate = parseMonthToDate(month);
   const monthNamesFull = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
-  const monthDays = Array.from({ length: daysInMonth }, (_, i) => {
-    const dt = new Date(monthDate.getFullYear(), monthDate.getMonth(), i + 1);
-    return { num: i + 1, weekday: todayMap[dt.getDay()] };
-  });
+  // daysInMonth not required by the compact calendar implementation
 
   return (
     <div className="border-t border-zinc-100 pt-4">
