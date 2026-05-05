@@ -1,4 +1,23 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+
+const LS_SCHEDULES = 'agri:schedules';
+const LS_WATERLOG = 'agri:waterlog';
+const LS_HOLIDAYS = 'agri:holidays';
+
+const loadLS = (key, fallback) => {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+};
+
+const saveLS = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
+};
 
 export default function Irrigation() {
   // CHANGE 1: Added baselineMoisture to each zone
@@ -9,28 +28,79 @@ export default function Irrigation() {
     { id: 4, name: 'Area 4 – Root Vegetables', status: 'idle', moisture: 35, duration: 25, lastWatered: '8 hours ago', baselineMoisture: 35 },
   ]);
 
-  const [schedules, setSchedules] = useState([
+  const DEFAULT_SCHEDULES = [
     { id: 1, time: "06:00", zones: "All Zones", days: ["Mon", "Wed", "Fri"] }
-  ]);
+  ];
+  const [schedules, setSchedules] = useState(() => loadLS(LS_SCHEDULES, DEFAULT_SCHEDULES));
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const [waterLog, setWaterLog] = useState([
+  const DEFAULT_WATERLOG = [
     { id: 1, zone: 'Area 2 – Tomato Section', startTime: '08:30 AM', duration: 20, date: 'Today' },
     { id: 2, zone: 'North Sector – Herb Beds', startTime: '06:00 AM', duration: 10, date: 'Today' },
     { id: 3, zone: 'Area 1 – Spinach Garden', startTime: '06:45 PM', duration: 15, date: 'Yesterday' },
     { id: 4, zone: 'Area 4 – Root Vegetables', startTime: '12:15 PM', duration: 25, date: 'Yesterday' }
-  ]);
+  ];
+  const [waterLog, setWaterLog] = useState(() => loadLS(LS_WATERLOG, DEFAULT_WATERLOG));
+
+  useEffect(() => saveLS(LS_SCHEDULES, schedules), [schedules]);
+  useEffect(() => saveLS(LS_WATERLOG, waterLog), [waterLog]);
+
+  const [holidays, setHolidays] = useState(() => loadLS(LS_HOLIDAYS, []));
+  const [isSyncingHolidays, setIsSyncingHolidays] = useState(false);
+  useEffect(() => saveLS(LS_HOLIDAYS, holidays), [holidays]);
+
+  const [weatherInfo, setWeatherInfo] = useState(null);
+  const [toast, setToast] = useState(null);
 
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [activeTimers, setActiveTimers] = useState({});
   // CHANGE 2: New state to track moisture rise intervals
-  const [moistureIntervals, setMoistureIntervals] = useState({});
+  const moistureIntervals = useRef({});
+  const countdownIntervals = useRef({});
 
   const updateDuration = (id, newDuration) => {
     setIrrigationAreas(prev =>
       prev.map(area => area.id === id ? { ...area, duration: parseInt(newDuration) || 0 } : area)
     );
+  };
+
+  const stopAll = () => {
+    const activeIds = irrigationAreas.filter(a => a.status === 'active').map(a => a.id);
+    if (activeIds.length === 0) return;
+    // clear intervals
+    activeIds.forEach(id => {
+      if (countdownIntervals.current && countdownIntervals.current[id]) {
+        clearInterval(countdownIntervals.current[id]);
+        delete countdownIntervals.current[id];
+      }
+      if (moistureIntervals.current && moistureIntervals.current[id]) {
+        clearInterval(moistureIntervals.current[id]);
+        delete moistureIntervals.current[id];
+      }
+    });
+
+    setActiveTimers(prev => {
+      const copy = { ...prev };
+      activeIds.forEach(id => { delete copy[id]; });
+      return copy;
+    });
+
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    setWaterLog(prev => {
+      const events = irrigationAreas.filter(a => a.status === 'active').map(a => ({ id: Date.now() + Math.random(), zone: a.name, startTime: timeStr, duration: a.duration, date: 'Today' }));
+      return [...events, ...prev];
+    });
+
+    setIrrigationAreas(prev => prev.map(a => a.status === 'active' ? { ...a, status: 'idle' } : a));
+    activeIds.forEach(id => {
+      const area = irrigationAreas.find(a => a.id === id);
+      startMoistureDecay(id, area?.baselineMoisture ?? area?.moisture);
+    });
+
+    setToast('Stopped all irrigation');
+    setTimeout(() => setToast(null), 3000);
   };
 
   const getNextSchedule = () => {
@@ -44,6 +114,16 @@ export default function Irrigation() {
     const period = h >= 12 ? 'PM' : 'AM';
     const hour = h % 12 || 12;
     return `${hour}:${m.toString().padStart(2, '0')} ${period}`;
+  };
+
+  const formatScheduleMonth = (month) => {
+    if (!month) return 'All Months';
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const parts = String(month).split('-');
+    if (parts.length !== 2) return month;
+    const [year, m] = parts;
+    const mi = parseInt(m, 10) - 1;
+    return `${monthNames[mi] ?? m} ${year}`;
   };
 
   const formatTimer = (seconds) => {
@@ -73,6 +153,12 @@ export default function Irrigation() {
     const area = irrigationAreas.find(a => a.id === id);
     if (!area) return;
 
+    if (area.status === 'idle' && weatherInfo?.willRain) {
+      setToast('Skipping watering: rain expected in next 12 hours.');
+      setTimeout(() => setToast(null), 3500);
+      return;
+    }
+
     if (area.status === 'idle') {
       const seconds = area.duration * 60;
       setActiveTimers(prev => ({ ...prev, [id]: seconds }));
@@ -85,6 +171,10 @@ export default function Irrigation() {
           const remaining = (prev[id] ?? 1) - 1;
           if (remaining <= 0) {
             clearInterval(countdownInterval);
+            if (countdownIntervals.current && countdownIntervals.current[id]) {
+              clearInterval(countdownIntervals.current[id]);
+              delete countdownIntervals.current[id];
+            }
             setIrrigationAreas(p => p.map(a => a.id === id ? { ...a, status: 'idle' } : a));
             const now = new Date();
             const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -92,11 +182,10 @@ export default function Irrigation() {
               { id: Date.now(), zone: area.name, startTime: timeStr, duration: area.duration, date: 'Today' },
               ...p
             ]);
-            setMoistureIntervals(prev => {
-              if (prev[id]) clearInterval(prev[id]);
-              const { [id]: _, ...rest } = prev;
-              return rest;
-            });
+            if (moistureIntervals.current && moistureIntervals.current[id]) {
+              clearInterval(moistureIntervals.current[id]);
+              delete moistureIntervals.current[id];
+            }
             startMoistureDecay(id, area.baselineMoisture ?? area.moisture);
             const { [id]: _, ...rest } = prev;
             return rest;
@@ -104,6 +193,9 @@ export default function Irrigation() {
           return { ...prev, [id]: remaining };
         });
       }, 1000);
+
+      // store countdown interval so we can clear it later
+      countdownIntervals.current[id] = countdownInterval;
 
       const moistureRiseInterval = setInterval(() => {
         setIrrigationAreas(prev => {
@@ -117,15 +209,18 @@ export default function Irrigation() {
         });
       }, 3000);
 
-      setMoistureIntervals(prev => ({ ...prev, [id]: moistureRiseInterval }));
+      moistureIntervals.current[id] = moistureRiseInterval;
 
     } else {
+      if (countdownIntervals.current && countdownIntervals.current[id]) {
+        clearInterval(countdownIntervals.current[id]);
+        delete countdownIntervals.current[id];
+      }
       setActiveTimers(prev => { const { [id]: _, ...rest } = prev; return rest; });
-      setMoistureIntervals(prev => {
-        if (prev[id]) clearInterval(prev[id]);
-        const { [id]: _, ...rest } = prev;
-        return rest;
-      });
+      if (moistureIntervals.current && moistureIntervals.current[id]) {
+        clearInterval(moistureIntervals.current[id]);
+        delete moistureIntervals.current[id];
+      }
       setIrrigationAreas(prev => prev.map(a => a.id === id ? { ...a, status: 'idle' } : a));
       const now = new Date();
       const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -137,7 +232,154 @@ export default function Irrigation() {
     }
   };
 
+  // --- Calendar sync & ICS export ---
+  const parseICS = (txt) => {
+    const events = [];
+    const blocks = txt.split('BEGIN:VEVENT');
+    for (let i = 1; i < blocks.length; i++) {
+      const block = blocks[i];
+      const summaryMatch = block.match(/SUMMARY:(.+)/);
+      const dtMatch = block.match(/DTSTART(?:;[^:]*)?:([0-9TZ]+)/);
+      if (dtMatch) {
+        let raw = dtMatch[1].trim();
+        const datePart = raw.slice(0, 8);
+        if (datePart.length === 8) {
+          const dateStr = `${datePart.slice(0,4)}-${datePart.slice(4,6)}-${datePart.slice(6,8)}`;
+          events.push({ date: dateStr, summary: summaryMatch ? summaryMatch[1].trim() : '' });
+        }
+      }
+    }
+    return events;
+  };
+
+  const fetchSriLankaHolidays = async () => {
+    setIsSyncingHolidays(true);
+    try {
+      const url = 'https://calendar.google.com/calendar/ical/en.sri_lanka%23holiday%40group.v.calendar.google.com/public/basic.ics';
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Failed to fetch holidays');
+      const text = await res.text();
+      const items = parseICS(text);
+      setHolidays(items);
+    } catch (err) {
+      console.error('Holiday sync failed', err);
+    } finally {
+      setIsSyncingHolidays(false);
+    }
+  };
+
+  const downloadICSForSchedule = (s) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatUTC = (d) => {
+      return d.getUTCFullYear() + pad(d.getUTCMonth()+1) + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+    };
+
+    const events = [];
+    if (s.month) {
+      const [y, m] = s.month.split('-').map(n => parseInt(n, 10));
+      const daysInMonth = new Date(y, m, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(y, m - 1, d);
+        const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()];
+        if (s.days.includes(weekday)) {
+          const [hh, mm] = (s.time || '06:00').split(':').map(Number);
+          const start = new Date(y, m - 1, d, hh, mm, 0);
+          const end = new Date(start.getTime() + 30 * 60000);
+          events.push({ start, end });
+        }
+      }
+    } else {
+      // fallback: next matching weekday
+      const now = new Date();
+      let found = null;
+      for (let i = 0; i < 14; i++) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+        const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()];
+        if (s.days.includes(weekday)) { found = dt; break; }
+      }
+      if (found) {
+        const [hh, mm] = (s.time || '06:00').split(':').map(Number);
+        const start = new Date(found.getFullYear(), found.getMonth(), found.getDate(), hh, mm, 0);
+        const end = new Date(start.getTime() + 30 * 60000);
+        events.push({ start, end });
+      }
+    }
+
+    if (events.length === 0) return;
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//AgriSenseNet//agri-dashboard//EN',
+      'CALSCALE:GREGORIAN'
+    ];
+
+    for (const ev of events) {
+      const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}@agri-dashboard`;
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:${uid}`);
+      lines.push(`DTSTAMP:${formatUTC(new Date())}`);
+      lines.push(`DTSTART:${formatUTC(ev.start)}`);
+      lines.push(`DTEND:${formatUTC(ev.end)}`);
+      lines.push(`SUMMARY:Irrigation — ${s.zones}`);
+      lines.push('END:VEVENT');
+    }
+
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `schedule-${s.id || Date.now()}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const anyActive = irrigationAreas.some(a => a.status === 'active');
+
+  // Fetch Open-Meteo weather for Negombo, Sri Lanka to detect rain
+  useEffect(() => {
+    const fetchWeather = async () => {
+      try {
+        const lat = 7.2083; // Negombo approx
+        const lon = 79.8358;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=weathercode,precipitation_probability&current_weather=true&timezone=Asia%2FColombo&forecast_days=2`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Weather fetch failed');
+        const data = await res.json();
+
+        const times = data.hourly?.time || [];
+        const codes = data.hourly?.weathercode || [];
+        const probs = data.hourly?.precipitation_probability || [];
+        const now = new Date();
+        let startIdx = times.findIndex(t => new Date(t) >= now);
+        if (startIdx === -1) startIdx = 0;
+        const endIdx = Math.min(times.length, startIdx + 12);
+        const codesSlice = codes.slice(startIdx, endIdx);
+        const probsSlice = probs.slice(startIdx, endIdx);
+        const rainByCode = codesSlice.some(c => c >= 51);
+        const rainByProb = probsSlice.some(p => p >= 60);
+        const willRain = rainByCode || rainByProb;
+        setWeatherInfo({ data, willRain });
+      } catch (err) {
+        console.error('Weather fetch error', err);
+      }
+    };
+    fetchWeather();
+  }, []);
+
+  // Close schedule modal on Escape key when open
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') setIsModalOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isModalOpen]);
+
   return (
+    <>
     <div className="flex flex-col gap-6 max-w-full mx-auto w-full pb-24 lg:pb-6">
 
       {/* Critical Moisture Alerts */}
@@ -184,11 +426,14 @@ export default function Irrigation() {
           </div>
         </div>
 
-        <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
-          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Next Scheduled</p>
+        <div className={`rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100 ${weatherInfo?.willRain ? 'bg-sky-50 border-sky-200 ring-2 ring-sky-300/40' : 'bg-white'}`}>
+          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Weather & Next</p>
           <div className="mt-4">
-            <h2 className="text-3xl font-bold text-on-surface">{formatScheduleTime(getNextSchedule())}</h2>
-            <p className="text-xs mt-1 text-on-surface-variant">Next irrigation cycle</p>
+            <h2 className={`text-3xl font-bold ${weatherInfo?.willRain ? 'text-sky-600' : 'text-on-surface'}`}>
+              {weatherInfo?.data?.current_weather ? `${Math.round(weatherInfo.data.current_weather.temperature)}°C` : '—'}
+              <span className="text-base font-medium opacity-90 mx-1">{weatherInfo?.willRain ? 'Rain expected' : formatScheduleTime(getNextSchedule())}</span>
+            </h2>
+            <p className="text-xs mt-1 text-on-surface-variant">{weatherInfo?.willRain ? 'Avoid watering' : 'Next irrigation cycle'}</p>
           </div>
         </div>
       </div>
@@ -206,6 +451,15 @@ export default function Irrigation() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {anyActive && (
+              <button
+                onClick={stopAll}
+                className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-100 transition-colors animate-pulse border border-red-200"
+              >
+                <span className="material-symbols-outlined text-sm">stop</span>
+                Stop All
+              </button>
+            )}
             <button
               onClick={() => setIsModalOpen(true)}
               className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm"
@@ -334,16 +588,26 @@ export default function Irrigation() {
 
       {/* Schedule Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setIsModalOpen(false)} role="dialog" aria-modal="true">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[20px] p-6 w-full max-w-md shadow-xl">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-lg font-bold text-on-surface">Schedule Irrigation</h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
-              >
-                <span className="material-symbols-outlined text-sm">close</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={fetchSriLankaHolidays}
+                  disabled={isSyncingHolidays}
+                  className="flex items-center gap-2 bg-surface-container-high text-on-surface px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-surface-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">sync</span>
+                  {isSyncingHolidays ? 'Syncing…' : 'Sync Sri Lanka Calendar'}
+                </button>
+                <button
+                  onClick={() => setIsModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">close</span>
+                </button>
+              </div>
             </div>
 
             <div className="mb-5">
@@ -356,14 +620,23 @@ export default function Irrigation() {
                     <div>
                       {/* CHANGE 6: formatScheduleTime applied here */}
                       <p className="text-sm font-bold text-on-surface">{formatScheduleTime(s.time)} — {s.zones}</p>
-                      <p className="text-xs text-on-surface-variant">{s.days.join(', ')}</p>
+                      <p className="text-xs text-on-surface-variant">{s.days.join(', ')}{s.month ? ' · ' + formatScheduleMonth(s.month) : ''}</p>
                     </div>
-                    <button
-                      onClick={() => setSchedules(prev => prev.filter(x => x.id !== s.id))}
-                      className="text-red-400 hover:text-red-600 transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-sm">delete</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => downloadICSForSchedule(s)}
+                        title="Export to calendar (.ics)"
+                        className="text-sky-500 hover:text-sky-700 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-sm">file_download</span>
+                      </button>
+                      <button
+                        onClick={() => setSchedules(prev => prev.filter(x => x.id !== s.id))}
+                        className="text-red-400 hover:text-red-600 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-sm">delete</span>
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -371,7 +644,7 @@ export default function Irrigation() {
 
             <AddScheduleForm onAdd={(newSchedule) => {
               setSchedules(prev => [...prev, { ...newSchedule, id: Date.now() }]);
-            }} />
+            }} holidays={holidays} />
 
             <button
               onClick={() => setIsModalOpen(false)}
@@ -438,14 +711,26 @@ export default function Irrigation() {
       )}
 
     </div>
+    {toast && (
+      <div className="fixed bottom-6 right-6 z-50 bg-black text-white px-4 py-2 rounded-lg shadow">{toast}</div>
+    )}
+  </>
   );
 }
 
 
-function AddScheduleForm({ onAdd }) {
+function AddScheduleForm({ onAdd, holidays }) {
   const [time, setTime] = useState('06:00');
   const [zones, setZones] = useState('All Zones');
-  const [days, setDays] = useState([]);
+  const todayMap = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const getTodayAbbrev = () => todayMap[new Date().getDay()];
+  const [days, setDays] = useState(() => [getTodayAbbrev()]);
+  const [month, setMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`;
+  });
+
+  const [selectedDate, setSelectedDate] = useState(null);
 
   const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -455,11 +740,38 @@ function AddScheduleForm({ onAdd }) {
 
   const handleAdd = () => {
     if (days.length === 0) return;
-    onAdd({ time, zones, days });
+    onAdd({ time, zones, days, month });
     setTime('06:00');
     setZones('All Zones');
-    setDays([]);
+    setDays([getTodayAbbrev()]);
+    setMonth(() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}`;
+    });
   };
+
+  // Month preview helpers (show dates for the selected month and allow month navigation)
+  const parseMonthToDate = (mStr) => {
+    if (!mStr) { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); }
+    const parts = String(mStr).split('-');
+    if (parts.length !== 2) { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); }
+    const [y, mm] = parts;
+    return new Date(parseInt(y, 10), parseInt(mm, 10) - 1, 1);
+  };
+
+  const changeMonth = (offset) => {
+    const d = parseMonthToDate(month);
+    d.setMonth(d.getMonth() + offset);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+
+  const monthDate = parseMonthToDate(month);
+  const monthNamesFull = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
+  const monthDays = Array.from({ length: daysInMonth }, (_, i) => {
+    const dt = new Date(monthDate.getFullYear(), monthDate.getMonth(), i + 1);
+    return { num: i + 1, weekday: todayMap[dt.getDay()] };
+  });
 
   return (
     <div className="border-t border-zinc-100 pt-4">
@@ -487,6 +799,53 @@ function AddScheduleForm({ onAdd }) {
             <option>North Sector – Herb Beds</option>
             <option>Area 4 – Root Vegetables</option>
           </select>
+        </div>
+        {/* Month input removed for compact Add Schedule UI */}
+      </div>
+
+      {/* Calendar month preview - compact layout */}
+      <div className="mt-2 mb-2 p-2 bg-surface-container-low rounded-xl shadow-sm w-full max-w-full">
+        <div className="flex items-center justify-between mb-1">
+          <div className="text-sm font-medium">{monthNamesFull[monthDate.getMonth()]} {monthDate.getFullYear()}</div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => changeMonth(-1)} className="px-2 py-1 rounded-lg bg-surface-container-high text-xs">‹</button>
+            <button type="button" onClick={() => changeMonth(1)} className="px-2 py-1 rounded-lg bg-surface-container-high text-xs">›</button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 text-[9px] text-on-surface-variant mb-1">
+          {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+            <div key={d} className="text-center font-semibold">{d}</div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 text-[12px]">
+          {(() => {
+            const firstDay = monthDate.getDay();
+            const total = 42; // 6 weeks
+            const cells = Array.from({ length: total }, (_, idx) => {
+              const dayOffset = idx - firstDay + 1;
+              const dt = new Date(monthDate.getFullYear(), monthDate.getMonth(), dayOffset);
+              const isCurrent = dt.getMonth() === monthDate.getMonth();
+              const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+              const matched = (holidays || []).filter(h => h.date === dateStr);
+              const isHoliday = matched.length > 0;
+              const isToday = dateStr === (new Date()).toISOString().slice(0,10);
+              const isSelected = dateStr === selectedDate;
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  onClick={() => setSelectedDate(dateStr)}
+                  title={isHoliday ? matched.map(m=>m.summary).join(', ') : ''}
+                  className={`w-full p-1 text-center rounded ${!isCurrent ? 'text-on-surface-variant' : 'text-on-surface'} ${isHoliday ? 'bg-red-50 text-red-600' : ''} ${isSelected ? 'bg-primary text-white' : ''} ${isToday ? 'ring-1 ring-sky-200' : ''}`}
+                >
+                  {dt.getDate()}
+                </button>
+              );
+            });
+            return cells;
+          })()}
         </div>
       </div>
 
