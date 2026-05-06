@@ -6,6 +6,7 @@ const roleRoutes = {
       "/fleet",
       "/sensors",
       "/irrigation",
+      "/alerts",
       "/page"
     ]
   },
@@ -15,6 +16,7 @@ const roleRoutes = {
       "/",
       "/sensors",
       "/irrigation",
+      "/alerts",
       "/page"
     ]
   },
@@ -23,6 +25,7 @@ const roleRoutes = {
     allowedRoutes: [
       "/",
       "/map",
+      "/alerts",
       "/page"
     ]
   }

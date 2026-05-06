@@ -55,8 +55,8 @@ export default function ForecastCard({
       )}
 
       {/* CHART */}
-      <div className="h-44 relative z-10">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="h-44 w-full min-w-0 relative z-10">
+        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
           <LineChart data={data}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="day" fontSize={10} />

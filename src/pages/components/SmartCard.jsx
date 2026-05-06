@@ -1,12 +1,12 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   LineChart,
   Line,
   XAxis,
   YAxis,
   Tooltip,
-  ResponsiveContainer,
   CartesianGrid
 } from "recharts";
 
@@ -25,6 +25,8 @@ export default function SmartCard({
   chartKey = "value",
   showChart = false
 }) {
+  const chartRef = useRef(null);
+  const [chartWidth, setChartWidth] = useState(0);
 
   const severityColors = {
     good: "#24A159",
@@ -34,6 +36,20 @@ export default function SmartCard({
   };
 
   const color = severityColors[severity] || severityColors.good;
+
+  useEffect(() => {
+    if (!showChart || !chartRef.current) return;
+
+    const updateWidth = () => {
+      setChartWidth(Math.max(1, Math.floor(chartRef.current?.clientWidth || 0)));
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(chartRef.current);
+
+    return () => observer.disconnect();
+  }, [showChart]);
 
   return (
     <div className="
@@ -113,9 +129,9 @@ export default function SmartCard({
 
         {/* ================= CHART SECTION  ================= */}
         {showChart && chartData && (
-          <div className="h-40 mt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
+          <div ref={chartRef} className="h-40 w-full min-w-0 mt-4">
+            {chartWidth > 1 && (
+              <LineChart width={chartWidth} height={160} data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="day" fontSize={10} />
                 <YAxis fontSize={10} />
@@ -129,7 +145,7 @@ export default function SmartCard({
                   dot={{ r: 3 }}
                 />
               </LineChart>
-            </ResponsiveContainer>
+            )}
           </div>
         )}
 
