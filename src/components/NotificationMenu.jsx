@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { activeAlerts, severityStyles } from '../data/alerts';
+import { severityStyles } from '../data/alerts';
+import { useBackend } from '../context/BackendContext';
 
 export default function NotificationMenu() {
   const [open, setOpen] = useState(false);
+  const { alerts } = useBackend();
+  const activeAlerts = useMemo(
+    () => (alerts || []).filter((a) => a?.read === false),
+    [alerts]
+  );
   const criticalCount = useMemo(
-    () => activeAlerts.filter((alert) => alert.severity === 'critical').length,
-    []
+    () => activeAlerts.filter((alert) => alert.severity === 'high').length,
+    [activeAlerts]
   );
 
   return (
@@ -42,18 +48,19 @@ export default function NotificationMenu() {
 
           <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
             {activeAlerts.slice(0, 4).map((alert) => {
-              const style = severityStyles[alert.severity];
+              const severity = alert.severity === 'high' ? 'critical' : (alert.severity || 'warning');
+              const style = severityStyles[severity] || severityStyles.warning;
 
               return (
                 <div key={alert.id} className={`flex items-start gap-3 p-3 rounded-xl border ${style.soft}`}>
                   <span className={`material-symbols-outlined text-base mt-0.5 ${style.icon}`}>{alert.icon}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-on-surface truncate">{alert.title}</p>
+                      <p className="text-xs font-bold text-on-surface truncate">{alert.type}</p>
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`}></span>
                     </div>
-                    <p className="text-[10px] text-on-surface-variant mt-0.5 line-clamp-2">{alert.area}</p>
-                    <p className="text-[9px] text-on-surface-variant font-medium mt-1">{alert.time}</p>
+                    <p className="text-[10px] text-on-surface-variant mt-0.5 line-clamp-2">{alert.message}</p>
+                    <p className="text-[9px] text-on-surface-variant font-medium mt-1">{alert.zone || 'farm'}</p>
                   </div>
                 </div>
               );
