@@ -1,21 +1,30 @@
 import { useMemo, useState } from 'react';
-import { alerts, activeAlerts, severityStyles } from '../data/alerts';
+import { severityStyles } from '../data/alerts';
+import { useBackend } from '../context/BackendContext';
 
 const filters = ['all', 'active', 'critical', 'warning', 'resolved'];
 
 export default function Alerts() {
   const [filter, setFilter] = useState('all');
+  const { alerts } = useBackend();
+  const activeAlerts = useMemo(
+    () => (alerts || []).filter((a) => a?.read === false),
+    [alerts]
+  );
 
   const visibleAlerts = useMemo(() => {
-    if (filter === 'all') return alerts;
-    if (filter === 'active') return alerts.filter((alert) => alert.status === 'active');
-    if (filter === 'resolved') return alerts.filter((alert) => alert.status === 'resolved');
-    return alerts.filter((alert) => alert.severity === filter);
-  }, [filter]);
+    const list = alerts || [];
+    if (filter === 'all') return list;
+    if (filter === 'active') return list.filter((a) => a?.read === false);
+    if (filter === 'resolved') return list.filter((a) => a?.read === true);
+    if (filter === 'critical') return list.filter((a) => a?.severity === 'high');
+    if (filter === 'warning') return list.filter((a) => a?.severity === 'medium');
+    return list;
+  }, [filter, alerts]);
 
-  const criticalCount = activeAlerts.filter((alert) => alert.severity === 'critical').length;
-  const warningCount = activeAlerts.filter((alert) => alert.severity === 'warning').length;
-  const resolvedCount = alerts.filter((alert) => alert.status === 'resolved').length;
+  const criticalCount = activeAlerts.filter((alert) => alert.severity === 'high').length;
+  const warningCount = activeAlerts.filter((alert) => alert.severity === 'medium').length;
+  const resolvedCount = (alerts || []).filter((a) => a?.read === true).length;
 
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto w-full pb-24 lg:pb-6">
@@ -84,18 +93,19 @@ export default function Alerts() {
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {visibleAlerts.map((alert) => {
-            const style = severityStyles[alert.severity];
+            const severityKey = alert.severity === 'high' ? 'critical' : 'warning';
+            const style = severityStyles[severityKey] || severityStyles.warning;
 
             return (
               <article key={alert.id} className={`rounded-2xl border p-5 ${style.soft}`}>
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-white/80 flex items-center justify-center flex-shrink-0">
-                      <span className={`material-symbols-outlined text-xl ${style.icon}`}>{alert.icon}</span>
+                      <span className={`material-symbols-outlined text-xl ${style.icon}`}>notification_important</span>
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-on-surface">{alert.title}</h3>
+                        <h3 className="text-base font-bold text-on-surface">{alert.type}</h3>
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${style.badge}`}>
                           {style.label}
                         </span>
@@ -108,26 +118,26 @@ export default function Alerts() {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-5">
                   <div className="bg-white/70 rounded-xl p-3">
                     <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-bold">Area</span>
-                    <p className="text-xs font-bold text-on-surface mt-1">{alert.area}</p>
+                    <p className="text-xs font-bold text-on-surface mt-1">{alert.zone || 'farm'}</p>
                   </div>
                   <div className="bg-white/70 rounded-xl p-3">
                     <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-bold">Reading</span>
-                    <p className="text-xs font-bold text-on-surface mt-1">{alert.value}</p>
+                    <p className="text-xs font-bold text-on-surface mt-1">-</p>
                   </div>
                   <div className="bg-white/70 rounded-xl p-3">
                     <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-bold">Threshold</span>
-                    <p className="text-xs font-bold text-on-surface mt-1">{alert.threshold}</p>
+                    <p className="text-xs font-bold text-on-surface mt-1">-</p>
                   </div>
                   <div className="bg-white/70 rounded-xl p-3">
                     <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-bold">Source</span>
-                    <p className="text-xs font-bold text-on-surface mt-1">{alert.source}</p>
+                    <p className="text-xs font-bold text-on-surface mt-1">backend</p>
                   </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-white/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                     <span className="material-symbols-outlined text-sm">schedule</span>
-                    {alert.time}
+                    {new Date(alert.ts || Date.now()).toLocaleString()}
                   </div>
                   <button className="px-4 py-2 rounded-xl bg-white text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors border border-white/80">
                     {alert.action}
