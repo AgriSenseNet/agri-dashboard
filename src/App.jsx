@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Map from './pages/Map';
-import Fleet from './pages/Fleet';
 import Sensors from './pages/Sensors';
 import Irrigation from './pages/Irrigation';
 import Alerts from './pages/Alerts';
@@ -33,12 +32,6 @@ function App() {
           <Route path="map" element={
             <ProtectedRoute allowedRoles={["admin", "farmer"]}>
               <Map />
-            </ProtectedRoute>
-          } />
-
-          <Route path="fleet" element={
-            <ProtectedRoute allowedRoles={["admin"]}>
-              <Fleet />
             </ProtectedRoute>
           } />
 

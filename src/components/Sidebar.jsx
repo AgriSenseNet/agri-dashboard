@@ -4,7 +4,6 @@ const navItems = [
   { to: '/', icon: 'dashboard' },
   { to: '/page', icon: 'grid_view' },
   { to: '/sensors', icon: 'sensors' },
-  { to: '/fleet', icon: 'precision_manufacturing' },
   { to: '/irrigation', icon: 'water_drop' },
   { to: '/alerts', icon: 'notifications' },
   { to: '/map', icon: 'map' },
