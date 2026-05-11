@@ -234,6 +234,29 @@ export default function Map() {
                   </span>
                 </div>
               </div>
+
+              {/* Weather strip — Area 1 */}
+              <div className="mt-4 pt-4 border-t border-zinc-100">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2.5 block">Microclimate</span>
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="flex flex-col items-center bg-sky-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-amber-400 text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>wb_sunny</span>
+                    <span className="text-[10px] font-bold text-on-surface">Sunny</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-red-400 text-xl">thermostat</span>
+                    <span className="text-[10px] font-bold text-on-surface">24°C</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-blue-400 text-xl">humidity_percentage</span>
+                    <span className="text-[10px] font-bold text-on-surface">82%</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-violet-400 text-xl">light_mode</span>
+                    <span className="text-[10px] font-bold text-on-surface">Low UV</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Area 2: Open Bed */}
@@ -267,6 +290,29 @@ export default function Map() {
                   <span className="text-sm font-semibold text-amber-500 mt-1 flex items-center gap-1">
                     <span className="material-symbols-outlined text-xs">schedule</span> Scheduled
                   </span>
+                </div>
+              </div>
+
+              {/* Weather strip — Area 2 */}
+              <div className="mt-4 pt-4 border-t border-zinc-100">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2.5 block">Outdoor Weather</span>
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="flex flex-col items-center bg-amber-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-amber-400 text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>wb_sunny</span>
+                    <span className="text-[10px] font-bold text-on-surface">Sunny</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-red-400 text-xl">thermostat</span>
+                    <span className="text-[10px] font-bold text-on-surface">27°C</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-cyan-400 text-xl">air</span>
+                    <span className="text-[10px] font-bold text-on-surface">2.1 m/s</span>
+                  </div>
+                  <div className="flex flex-col items-center bg-zinc-50 rounded-xl p-2.5 gap-1">
+                    <span className="material-symbols-outlined text-violet-400 text-xl">light_mode</span>
+                    <span className="text-[10px] font-bold text-on-surface">UV 5</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -371,10 +417,9 @@ export default function Map() {
         </div>
 
         {/* ===== Calendar Bar ===== */}
-        <div className="bg-white border-t border-b border-zinc-200 px-4 py-3 flex items-center gap-3 shrink-0 overflow-x-auto relative z-20">
-          <label className="p-1.5 hover:bg-surface-container-high rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center">
+        <div className="bg-white border-t border-zinc-200 px-4 py-2.5 flex items-center gap-2 shrink-0 relative z-20">
+          <label className="p-1.5 hover:bg-surface-container-high rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center relative" title="Pick a date">
             <span className="material-symbols-outlined text-on-surface-variant text-lg">calendar_today</span>
-            {/* Hidden native date picker */}
             <input type="date" className="absolute opacity-0 w-0 h-0" onChange={(e) => {
                if(e.target.value) {
                  const d = new Date(e.target.value);
@@ -382,30 +427,23 @@ export default function Map() {
                }
             }} />
           </label>
-          <button className="p-1.5 hover:bg-surface-container-high rounded-lg transition-colors shrink-0">
-            <span className="material-symbols-outlined text-on-surface-variant text-lg">chevron_left</span>
-          </button>
 
-          <div className="flex items-center gap-1 flex-1 overflow-x-auto scroller-hide-scrollbars">
+          <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
             {pastDates.map((d, i) => (
               <button
                 key={i}
                 onClick={() => setSelectedDate(d.label)}
-                className={`flex flex-col items-center px-3 py-1.5 rounded-lg transition-all shrink-0 ${
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                   selectedDate === d.label
-                    ? 'bg-primary text-white font-bold'
-                    : 'hover:bg-surface-container-high text-on-surface-variant'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
-                <span className="text-xs font-semibold">{d.label}</span>
-                <span className="text-[9px] opacity-70">{d.year}</span>
+                {d.label}
               </button>
             ))}
           </div>
 
-          <button className="p-1.5 hover:bg-surface-container-high rounded-lg transition-colors shrink-0">
-            <span className="material-symbols-outlined text-on-surface-variant text-lg">chevron_right</span>
-          </button>
         </div>
 
         {/* ===== Graph Section ===== */}

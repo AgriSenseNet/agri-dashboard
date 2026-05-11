@@ -18,12 +18,10 @@ export default function TopNavBar() {
   const subtitle = getSubtitle();
 
   return (
-    <header className="flex justify-between items-center w-full px-6 py-4 lg:pl-28 fixed top-0 left-0 z-30 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md">
+    <header className="h-16 flex justify-between items-center w-full px-6 fixed top-0 left-0 z-40 bg-white/80 backdrop-blur-md border-b border-zinc-200">
       <div className="flex items-center gap-4">
-        <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-sm">
-          <span className="material-symbols-outlined text-white text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>spa</span>
-        </div>
-        <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">AgriSenseNet</h1>
+        <img src="/logo.svg" alt="Cropwise" className="w-10 h-10" />
+        <h1 className="text-xl font-bold text-zinc-900 tracking-tight">Cropwise</h1>
         {subtitle && (
           <span className="px-2 py-0.5 rounded text-[10px] bg-secondary-fixed text-on-secondary-fixed-variant font-bold tracking-widest uppercase">{subtitle}</span>
         )}
@@ -38,7 +36,7 @@ export default function TopNavBar() {
         </button>
 
         {/* Language Select */}
-        <div className="hidden md:flex items-center bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 gap-1.5">
+        <div className="hidden md:flex items-center bg-white border border-zinc-200 rounded-xl px-3 py-2 gap-1.5">
           <span className="material-symbols-outlined text-on-surface-variant text-lg">translate</span>
           <select
             value={lang}

@@ -6,6 +6,7 @@ const navItems = [
   { to: '/sensors', icon: 'sensors', label: 'Sensors' },
   { to: '/irrigation', icon: 'water_drop', label: 'Irrigate' },
   { to: '/alerts', icon: 'notifications', label: 'Alerts' },
+  { to: '/zones', icon: 'hub', label: 'Zones' },
   { to: '/map', icon: 'map', label: 'Map' },
 ];
 

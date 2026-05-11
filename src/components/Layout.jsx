@@ -6,7 +6,7 @@ import { BackendProvider } from '../context/BackendContext';
 
 export default function Layout() {
   const location = useLocation();
-  const isFullBleed = location.pathname === '/map';
+  const isFullBleed = location.pathname === '/map' || location.pathname === '/zones';
 
   return (
     <BackendProvider>
