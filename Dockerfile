@@ -14,6 +14,7 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+RUN printf "VITE_API_BASE_URL=%s\nVITE_SOCKET_URL=%s\n" "$VITE_API_BASE_URL" "$VITE_SOCKET_URL" > .env
 RUN pnpm build
 
 # Stage 2: Serve with nginx
