@@ -102,6 +102,25 @@ export default function Dashboard() {
     return !zoneData ? 'bg-zinc-300' : zoneData.stale ? 'bg-amber-400' : 'bg-zinc-300';
   };
 
+  const lastOfflineLabel = (status) => {
+    if (!status) return '';
+    if (status.status === 'online' && status.last_offline_ts) {
+      const s = Math.floor((referenceNow - status.last_offline_ts) / 1000);
+      if (s < 60) return `Last offline ${s}s ago`;
+      const m = Math.floor(s / 60);
+      if (m < 60) return `Last offline ${m}m ago`;
+      return `Last offline ${Math.floor(m / 60)}h ago`;
+    }
+    if (status.status === 'offline' && status.last_offline_ts) {
+      const s = Math.floor((referenceNow - status.last_offline_ts) / 1000);
+      if (s < 60) return `Offline for ${s}s`;
+      const m = Math.floor(s / 60);
+      if (m < 60) return `Offline for ${m}m`;
+      return `Offline for ${Math.floor(m / 60)}h`;
+    }
+    return '';
+  };
+
   const qualColor  = (pct) => pct >= 80 ? 'text-[#24A159]' : pct >= 50 ? 'text-amber-500' : 'text-red-500';
   const activeCount = [zone1Status, zone2Status].filter(status => status?.status === 'online').length;
 
@@ -396,6 +415,7 @@ export default function Dashboard() {
               { label: 'Sensor Kit 02', zoneData: zone2Data, status: zone2Status },
             ].map(({ label, zoneData, status }) => {
               const pct = signalQuality(zoneData);
+              const offlineLabel = lastOfflineLabel(status);
               return (
                 <div key={label} className="p-3 bg-zinc-50 rounded-xl flex flex-col gap-2">
                   <div className="flex items-center gap-3">
@@ -407,6 +427,11 @@ export default function Dashboard() {
                       <p className="text-xs text-on-surface-variant mt-0.5">
                         {sensorCount(zoneData)} sensors • {statusLabel(status)}
                       </p>
+                      {offlineLabel && (
+                        <p className="text-xs text-on-surface-variant mt-1 font-medium">
+                          {offlineLabel}
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-col items-end gap-1 flex-shrink-0">
                       <span className={`w-2 h-2 rounded-full ${statusDotColor(status, zoneData)}`}></span>
