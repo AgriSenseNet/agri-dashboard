@@ -41,6 +41,7 @@ export default function Irrigation() {
   const { zones: sensorZones, irrigationZones, triggerIrrigation, connected } = useBackend();
   const [busyZone, setBusyZone] = useState(null);
   const [durations, setDurations] = useState({ 1: 15, 2: 15 });
+  const [error, setError] = useState('');
 
   const zones = useMemo(
     () => (irrigationZones || []).filter(z => z.id === 1 || z.id === 2).sort((a, b) => a.id - b.id),
@@ -60,10 +61,14 @@ export default function Irrigation() {
     const duration = durations[zone.id] ?? 15;
     const triggeredAt = new Date().toISOString();
     try {
+      setError('');
       setBusyZone(zone.id);
       await triggerIrrigation({ zoneId: zone.id, action: 'TOGGLE', reason: 'web', duration });
       // Fire-and-forget: notify C2 optimization model
       api.notifyOptimize({ zone_id: zone.id, action: 'TOGGLE', duration, triggered_at: triggeredAt }).catch(() => {});
+    } catch (err) {
+      const message = err?.message || 'Failed to trigger irrigation. Please try again.';
+      setError(message);
     } finally {
       setBusyZone(null);
     }
@@ -77,6 +82,7 @@ export default function Irrigation() {
           <p className="text-xs text-on-surface-variant mt-1">
             Live sync: {connected ? 'connected' : 'offline'} · updates via Socket.IO
           </p>
+          {error ? <p className="text-xs text-red-600 mt-2">{error}</p> : null}
         </div>
       </div>
 
