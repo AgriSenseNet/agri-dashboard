@@ -46,5 +46,8 @@ export const api = {
 
   getAlerts: (limit = 100) => request(`/alerts?limit=${limit}`),
   getWeather: () => request('/weather/forecast'),
+
+  getTelemetryZones: () => request('/telemetry/zones'),
+  getTelemetryHistory: (zone, field, start, stop) => request(`/telemetry/history?zone=${encodeURIComponent(zone)}&field=${encodeURIComponent(field)}&start=${encodeURIComponent(start)}&stop=${encodeURIComponent(stop)}`),
 };
 

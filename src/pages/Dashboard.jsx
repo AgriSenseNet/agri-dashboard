@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeAlerts } from '../data/alerts';
 import { useBackend } from '../context/BackendContext';
+import { api } from '../services/api';
 
 const ZONE_META = {
   1: { label: 'Zone 1', type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
@@ -11,6 +12,20 @@ const ZONE_META = {
 export default function Dashboard() {
   const navigate = useNavigate();
   const { zones, irrigationZones } = useBackend();
+  const [telemetry, setTelemetry] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetch = async () => {
+      try {
+        const data = await api.getTelemetryZones();
+        if (!cancelled) setTelemetry(data?.zones || {});
+      } catch { /* InfluxDB may be unavailable */ }
+    };
+    fetch();
+    const id = setInterval(fetch, 30_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
 
   const irrZones = useMemo(
     () => (irrigationZones || []).filter(z => z.id === 1 || z.id === 2).sort((a, b) => a.id - b.id),
@@ -140,19 +155,65 @@ export default function Dashboard() {
             <polygon className="stroke-[#16a34a]/60 stroke-[2]" points="720,50 950,40 960,400 740,380" fill="rgba(22,163,74,0.15)" />
           </svg>
 
-          {/* Area Labels */}
+          {/* Telemetry Zone Overlays */}
           <div className="absolute inset-0 z-[2] pointer-events-none">
-            <div className="absolute top-[30%] left-[35%] flex flex-col items-center pointer-events-auto">
-              <div className="bg-white/90 backdrop-blur-sm shadow-md rounded-lg px-2.5 py-1 text-[10px] font-bold text-on-surface border border-zinc-200">Area 1</div>
-            </div>
-            <div className="absolute top-[20%] right-[8%] pointer-events-auto">
-              <div className="bg-white/90 backdrop-blur-sm shadow-md rounded-lg px-2.5 py-1 text-[10px] font-bold text-on-surface border border-zinc-200">Area 2</div>
-            </div>
+            {/* Zone 1 overlay */}
+            {(() => {
+              const t = telemetry['zone1'] || {};
+              return (
+                <div className="absolute top-[28%] left-[30%] pointer-events-auto">
+                  <div className="bg-white/90 backdrop-blur-sm shadow-md rounded-xl p-2 border border-zinc-200 min-w-[110px]">
+                    <p className="text-[10px] font-bold text-[#24A159] mb-1.5 tracking-wide">Zone 1</p>
+                    {[
+                      { icon: 'grass',             label: 'Moisture', val: t.soil_moisture,    unit: '%'  },
+                      { icon: 'device_thermostat', label: 'Temp',     val: t.soil_temperature ?? t.temperature, unit: '°C' },
+                      { icon: 'water_drop',        label: 'Humidity', val: t.humidity,         unit: '%'  },
+                    ].filter(r => r.val != null).map(r => (
+                      <div key={r.label} className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[11px] text-on-surface-variant">{r.icon}</span>
+                          <span className="text-[9px] text-on-surface-variant">{r.label}</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-on-surface">{Number(r.val).toFixed(0)}{r.unit}</span>
+                      </div>
+                    ))}
+                    {Object.keys(t).length === 0 && <p className="text-[9px] text-zinc-400 italic">No data</p>}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Zone 2 overlay */}
+            {(() => {
+              const t = telemetry['zone2'] || {};
+              return (
+                <div className="absolute top-[12%] right-[5%] pointer-events-auto">
+                  <div className="bg-white/90 backdrop-blur-sm shadow-md rounded-xl p-2 border border-zinc-200 min-w-[110px]">
+                    <p className="text-[10px] font-bold text-[#24A159] mb-1.5 tracking-wide">Zone 2</p>
+                    {[
+                      { icon: 'grass',             label: 'Moisture', val: t.soil_moisture,    unit: '%'  },
+                      { icon: 'device_thermostat', label: 'Temp',     val: t.soil_temperature ?? t.temperature, unit: '°C' },
+                      { icon: 'water_drop',        label: 'Humidity', val: t.humidity,         unit: '%'  },
+                    ].filter(r => r.val != null).map(r => (
+                      <div key={r.label} className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[11px] text-on-surface-variant">{r.icon}</span>
+                          <span className="text-[9px] text-on-surface-variant">{r.label}</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-on-surface">{Number(r.val).toFixed(0)}{r.unit}</span>
+                      </div>
+                    ))}
+                    {Object.keys(t).length === 0 && <p className="text-[9px] text-zinc-400 italic">No data</p>}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Map header */}
-          <div className="absolute top-3 left-3 z-10 bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-lg">
-            <p className="text-xs font-bold text-on-surface">Sensor Areas</p>
+          <div className="absolute top-3 left-3 z-10 bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+            <span className={`w-1.5 h-1.5 rounded-full ${Object.keys(telemetry).length > 0 ? 'bg-[#24A159]' : 'bg-zinc-300'}`}></span>
+            <p className="text-xs font-bold text-on-surface">Telemetry</p>
           </div>
 
           {/* Expand button */}

@@ -7,7 +7,6 @@ import Irrigation from './pages/Irrigation';
 import Alerts from './pages/Alerts';
 import Login from './pages/Login';
 import DashboardPage from './pages/page';
-import ZoneView from './pages/ZoneView';
 
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -30,11 +29,6 @@ function App() {
 
           <Route path="page" element={<DashboardPage />} />
 
-          <Route path="zones" element={
-            <ProtectedRoute allowedRoles={["admin", "farmer", "analyst"]}>
-              <ZoneView />
-            </ProtectedRoute>
-          } />
 
           <Route path="map" element={
             <ProtectedRoute allowedRoles={["admin", "farmer"]}>
@@ -59,6 +53,7 @@ function App() {
               <Alerts />
             </ProtectedRoute>
           } />
+
         </Route>
       </Routes>
     </BrowserRouter>

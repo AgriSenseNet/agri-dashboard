@@ -2,12 +2,11 @@ import { Link, useLocation } from 'react-router-dom';
 
 const navItems = [
   { to: '/', icon: 'dashboard', label: 'Dashboard' },
-  { to: '/page', icon: 'grid_view', label: 'Page' },
   { to: '/sensors', icon: 'sensors', label: 'Sensors' },
+  { to: '/map', icon: 'map', label: 'Map' },
+  { to: '/page', icon: 'grid_view', label: 'Page' },
   { to: '/irrigation', icon: 'water_drop', label: 'Irrigation' },
   { to: '/alerts', icon: 'notifications', label: 'Alerts' },
-  { to: '/zones', icon: 'hub', label: 'Zones' },
-  { to: '/map', icon: 'map', label: 'Map' },
 ];
 
 export default function Sidebar() {
