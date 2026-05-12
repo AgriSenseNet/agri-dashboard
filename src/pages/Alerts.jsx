@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBackend } from '../context/BackendContext';
+import { api } from '../services/api';
 
 const SEVERITY_STYLE = {
   high: {
@@ -52,8 +53,29 @@ const relTime = (tsMs) => {
 export default function Alerts() {
   const { alerts } = useBackend();
   const [filter, setFilter] = useState('all');
+  const [anomalies, setAnomalies] = useState([]);
 
-  const allAlerts  = useMemo(() => alerts || [], [alerts]);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await api.getAnomalies({ timeWindowHours: 24, limit: 200 });
+        if (!cancelled) setAnomalies(Array.isArray(data?.alerts) ? data.alerts : []);
+      } catch {
+        if (!cancelled) setAnomalies([]);
+      }
+    };
+    load();
+    const id = setInterval(load, 60_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
+
+  const allAlerts = useMemo(() => {
+    const ruleBased = alerts || [];
+    // Merge by id, anomalies come from Postgres so their IDs don't collide.
+    const merged = [...ruleBased, ...anomalies];
+    return merged.sort((a, b) => (b?.ts || 0) - (a?.ts || 0));
+  }, [alerts, anomalies]);
   const pendingCount  = useMemo(() => allAlerts.filter((a) => !a.read).length, [allAlerts]);
   const criticalCount = useMemo(() => allAlerts.filter((a) => a.severity === 'high').length, [allAlerts]);
   const warningCount  = useMemo(() => allAlerts.filter((a) => a.severity === 'medium').length, [allAlerts]);

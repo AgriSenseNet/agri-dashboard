@@ -5,14 +5,20 @@ import { createSocket } from '../services/socket';
 
 const BackendContext = createContext(null);
 
+const PREDICTION_ZONES = ['zone1', 'zone2'];
+const PREDICTIONS_POLL_MS = 60_000;
+
 export function BackendProvider({ children }) {
   const [zones, setZones] = useState([]); // sensor zones (array of zone-state dicts)
   const [deviceStatuses, setDeviceStatuses] = useState([]); // array of zone device status dicts
   const [logs, setLogs] = useState([]); // array of recent log events
   const [irrigationZones, setIrrigationZones] = useState([]); // array of irrigation zones
-  const [alerts, setAlerts] = useState([]); // array of alerts
+  const [alerts, setAlerts] = useState([]); // array of alerts (rule-based + anomalies)
   const [networkStates, setNetworkStates] = useState([]); // array of zone network signal state dicts
   const [connected, setConnected] = useState(false);
+  // predictionsByZone[zone] = { yield, growth_stage, irrigation, water_stress, moisture_forecast, anomalies }
+  const [predictionsByZone, setPredictionsByZone] = useState({});
+  const [predictionsError, setPredictionsError] = useState(null);
   const socketRef = useRef(null);
 
   const refreshSensors = async () => {
@@ -40,6 +46,25 @@ export function BackendProvider({ children }) {
     setAlerts(Array.isArray(data?.alerts) ? data.alerts : []);
   };
 
+  const refreshPredictions = async () => {
+    try {
+      const results = await Promise.all(
+        PREDICTION_ZONES.map(z => api.getPredictionsSnapshot(z).catch(err => ({ __error: err })))
+      );
+      const next = {};
+      let firstErr = null;
+      results.forEach((res, idx) => {
+        const z = PREDICTION_ZONES[idx];
+        if (res && !res.__error) next[z] = res;
+        else if (!firstErr && res?.__error) firstErr = res.__error;
+      });
+      setPredictionsByZone(next);
+      setPredictionsError(firstErr ? (firstErr?.message || 'failed') : null);
+    } catch (err) {
+      setPredictionsError(err?.message || 'failed');
+    }
+  };
+
   const triggerIrrigation = async ({ zoneId, action = 'TOGGLE', reason, duration }) => {
     const payload = await api.triggerIrrigation({ zone_id: zoneId, action, reason, duration });
     // optimistic update: server also emits irrigation:update
@@ -55,11 +80,23 @@ export function BackendProvider({ children }) {
 
     (async () => {
       try {
-        await Promise.all([refreshSensors(), refreshDevices(), refreshLogs(), refreshIrrigation(), refreshAlerts()]);
+        await Promise.all([
+          refreshSensors(),
+          refreshDevices(),
+          refreshLogs(),
+          refreshIrrigation(),
+          refreshAlerts(),
+          refreshPredictions(),
+        ]);
       } catch {
         // ignore; UI can still render
       }
     })();
+
+    // Poll predictions; the inference cron jobs write at most hourly, so 60s polling is plenty.
+    const predictionsTimer = setInterval(() => {
+      if (!cancelled) refreshPredictions();
+    }, PREDICTIONS_POLL_MS);
 
     const socket = createSocket();
     socketRef.current = socket;
@@ -168,6 +205,7 @@ export function BackendProvider({ children }) {
 
     return () => {
       cancelled = true;
+      clearInterval(predictionsTimer);
       try {
         socket.removeAllListeners();
         socket.disconnect();
@@ -197,13 +235,16 @@ export function BackendProvider({ children }) {
     irrigationZones,
     alerts,
     connected,
+    predictionsByZone,
+    predictionsError,
     refreshSensors,
     refreshDevices,
     refreshLogs,
     refreshIrrigation,
     refreshAlerts,
+    refreshPredictions,
     triggerIrrigation,
-  }), [zones, deviceStatuses, deviceStatusByZone, networkStates, networkByZone, logs, irrigationZones, alerts, connected]);
+  }), [zones, deviceStatuses, deviceStatusByZone, networkStates, networkByZone, logs, irrigationZones, alerts, connected, predictionsByZone, predictionsError]);
 
   return <BackendContext.Provider value={value}>{children}</BackendContext.Provider>;
 }

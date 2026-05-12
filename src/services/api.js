@@ -60,4 +60,32 @@ export const api = {
   getTelemetryZones: () => request('/telemetry/zones'),
   getTelemetryHistory: (zone, field, start, stop) =>
     request(`/telemetry/history?zone=${encodeURIComponent(zone)}&field=${encodeURIComponent(field)}&start=${encodeURIComponent(start)}&stop=${encodeURIComponent(stop)}`),
+
+  // ── ML predictions (read from Postgres `predictions` / `anomaly_events`) ─────
+  getPredictionsSnapshot: (fieldId = 'zone1') =>
+    request(`/predictions/snapshot?field_id=${encodeURIComponent(fieldId)}`),
+  getYieldPrediction: (fieldId, { history = 0 } = {}) => {
+    const params = new URLSearchParams({ field_id: fieldId });
+    if (history) params.set('history', String(history));
+    return request(`/analytics/yield?${params}`);
+  },
+  getSoilForecast: (fieldId, horizonHours) => {
+    const params = new URLSearchParams({ field_id: fieldId });
+    if (horizonHours) params.set('horizon_hours', String(horizonHours));
+    return request(`/analytics/soil-forecast?${params}`);
+  },
+  getGrowthStage: (fieldId) =>
+    request(`/growth/stage?field_id=${encodeURIComponent(fieldId)}`),
+  getWaterStress: (fieldId) =>
+    request(`/water-stress/?field_id=${encodeURIComponent(fieldId)}`),
+  getIrrigationRecommendation: (fieldId) =>
+    request(`/irrigation/recommendation?field_id=${encodeURIComponent(fieldId)}`),
+  getAnomalies: ({ fieldId, deviceId, timeWindowHours = 24, limit = 200 } = {}) => {
+    const params = new URLSearchParams();
+    if (fieldId) params.set('field_id', fieldId);
+    if (deviceId) params.set('device_id', deviceId);
+    if (timeWindowHours != null) params.set('time_window_hours', String(timeWindowHours));
+    if (limit != null) params.set('limit', String(limit));
+    return request(`/alerts/anomalies${params.toString() ? `?${params}` : ''}`);
+  },
 };

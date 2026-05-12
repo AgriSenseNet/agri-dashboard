@@ -7,28 +7,51 @@ const ZONE_META = {
   2: { label: 'Zone 2', type: 'OPEN FIELD',  image: '/zone2-tomato.webp' },
 };
 
-function getRecommendations(sensor) {
-  if (!sensor) return [{ text: 'No sensor data available for this zone.', icon: 'info', color: 'text-zinc-400' }];
+function getRecommendations(sensor, mlPrediction) {
   const recs = [];
 
-  if (sensor.soil_moisture != null) {
+  // ── ML recommendation comes first when available ──────────────────────────
+  if (mlPrediction) {
+    const action = (mlPrediction.predicted_label || '').toUpperCase();
+    const vol = Number(mlPrediction.predicted_value ?? 0);
+    const reason = (mlPrediction.metadata?.reason || '').replace(/_/g, ' ').toLowerCase();
+    const prob = mlPrediction.metadata?.probability;
+    if (action === 'IRRIGATE' && vol > 0) {
+      recs.push({
+        text: `ML model recommends ${vol.toFixed(1)} mm of irrigation${prob != null ? ` (confidence ${(prob * 100).toFixed(0)}%)` : ''}${reason ? ` — ${reason}` : ''}.`,
+        icon: 'auto_awesome',
+        color: 'text-[#24A159]',
+      });
+    } else if (action === 'HOLD') {
+      recs.push({
+        text: `ML model recommends holding irrigation${reason ? ` — ${reason}` : ''}.`,
+        icon: 'auto_awesome',
+        color: 'text-sky-500',
+      });
+    }
+  }
+
+  if (!sensor && recs.length === 0)
+    return [{ text: 'No sensor data available for this zone.', icon: 'info', color: 'text-zinc-400' }];
+
+  if (sensor?.soil_moisture != null) {
     if (sensor.soil_moisture < 30)
       recs.push({ text: `Soil moisture is low (${sensor.soil_moisture.toFixed(0)}%). Start irrigation soon.`, icon: 'water_drop', color: 'text-red-500' });
     else if (sensor.soil_moisture > 75)
       recs.push({ text: `Soil moisture is high (${sensor.soil_moisture.toFixed(0)}%). Hold irrigation.`, icon: 'water_drop', color: 'text-sky-500' });
   }
 
-  if (sensor.humidity != null && sensor.humidity > 85)
+  if (sensor?.humidity != null && sensor.humidity > 85)
     recs.push({ text: `High humidity (${sensor.humidity.toFixed(0)}%). Reduce duration to prevent disease.`, icon: 'humidity_high', color: 'text-amber-500' });
 
-  if (sensor.soil_temperature != null) {
+  if (sensor?.soil_temperature != null) {
     if (sensor.soil_temperature > 30)
       recs.push({ text: `Soil temp is high (${sensor.soil_temperature.toFixed(1)}°C). Irrigate early morning to reduce evaporation.`, icon: 'thermostat', color: 'text-orange-500' });
     else if (sensor.soil_temperature < 10)
       recs.push({ text: `Soil temp is low (${sensor.soil_temperature.toFixed(1)}°C). Reduce watering frequency.`, icon: 'thermostat', color: 'text-blue-400' });
   }
 
-  if (sensor.water_level != null && sensor.water_level < 10)
+  if (sensor?.water_level != null && sensor.water_level < 10)
     recs.push({ text: `Water level is low (${sensor.water_level.toFixed(0)} cm). Check supply tank.`, icon: 'water', color: 'text-red-500' });
 
   if (recs.length === 0)
@@ -38,7 +61,7 @@ function getRecommendations(sensor) {
 }
 
 export default function Irrigation() {
-  const { zones: sensorZones, irrigationZones, triggerIrrigation, connected } = useBackend();
+  const { zones: sensorZones, irrigationZones, triggerIrrigation, connected, predictionsByZone } = useBackend();
   const [busyZone, setBusyZone] = useState(null);
   const [durations, setDurations] = useState({ 1: 15, 2: 15 });
   const [error, setError] = useState('');
@@ -91,7 +114,9 @@ export default function Irrigation() {
           const meta = ZONE_META[z.id] || { label: `Zone ${z.id}`, type: 'FIELD', image: null };
           const isActive = z.status === 'active';
           const sensor = sensorByZone[z.id];
-          const recs = getRecommendations(sensor);
+          const zoneKey = `zone${z.id}`;
+          const mlPrediction = predictionsByZone?.[zoneKey]?.irrigation || null;
+          const recs = getRecommendations(sensor, mlPrediction);
           const moisture = sensor?.soil_moisture ?? z.moisture;
 
           return (
