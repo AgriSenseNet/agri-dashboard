@@ -41,17 +41,22 @@ const SENSOR_DEFS = [
   { key: 'rainfall',         label: 'Rainfall',         icon: 'rainy',             color: 'text-cyan-500',    unit: 'mm'  },
 ];
 
-const signalQuality = (z) => {
-  if (!z?.last_updated_ts) return { pct: 0, label: 'No data' };
-  const ageMs = Date.now() - z.last_updated_ts;
-  if (ageMs < 60_000)    return { pct: 95, label: 'Excellent' };
-  if (ageMs < 300_000)   return { pct: 80, label: 'Good' };
-  if (ageMs < 1_800_000) return { pct: 60, label: 'Fair' };
-  return { pct: 35, label: 'Weak' };
+const signalQuality = (networkState) => {
+  // Use best available signal: prefer gprs_signal_dbm, then wifi_signal_dbm
+  const dbm = networkState?.gprs_signal_dbm ?? networkState?.wifi_signal_dbm;
+  const type = networkState?.gprs_signal_dbm != null ? '2G/GPRS' : networkState?.wifi_signal_dbm != null ? 'Wi-Fi' : null;
+  if (dbm == null) return { pct: 0, label: 'No data', dbm: null, type: null };
+  // dBm to quality: -50 or better = excellent, -70 = good, -85 = fair, worse = weak
+  let pct, label;
+  if (dbm >= -50)      { pct = 95; label = 'Excellent'; }
+  else if (dbm >= -70) { pct = 80; label = 'Good'; }
+  else if (dbm >= -85) { pct = 60; label = 'Fair'; }
+  else                 { pct = 35; label = 'Weak'; }
+  return { pct, label, dbm, type };
 };
 
 export default function Sensors() {
-  const { zones, irrigationZones, connected, deviceStatusByZone } = useBackend();
+  const { zones, irrigationZones, connected, deviceStatusByZone, networkByZone } = useBackend();
   const zoneList = useMemo(() => (zones || []).slice().sort((a, b) => String(a.zone).localeCompare(String(b.zone))), [zones]);
   const [activeZone, setActiveZone] = useState(() => zoneList?.[0]?.zone || null);
   const activeData = useMemo(() => zoneList.find(z => z.zone === activeZone) || zoneList[0], [zoneList, activeZone]);
@@ -67,7 +72,7 @@ export default function Sensors() {
     return { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown' };
   };
 
-  const sig = signalQuality(activeData);
+  const sig = signalQuality(activeData?.zone ? networkByZone[activeData.zone] : null);
 
   const activeIrrZone = useMemo(() => {
     const num = parseInt(activeData?.zone?.replace(/\D/g, ''), 10);
@@ -107,7 +112,11 @@ export default function Sensors() {
               <span className="text-base font-medium text-on-surface-variant mx-1">{sig.label}</span>
             </h2>
             <p className="text-xs mt-1 text-on-surface-variant">
-              {activeData?.zone ? `${fmtZone(activeData.zone)} · 2G signal` : 'No zone selected'}
+              {activeData?.zone
+                ? sig.type
+                  ? `${fmtZone(activeData.zone)} · ${sig.type} · ${sig.dbm} dBm`
+                  : `${fmtZone(activeData.zone)} · no signal data`
+                : 'No zone selected'}
             </p>
           </div>
         </div>

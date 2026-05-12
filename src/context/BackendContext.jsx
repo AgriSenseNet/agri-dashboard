@@ -11,6 +11,7 @@ export function BackendProvider({ children }) {
   const [logs, setLogs] = useState([]); // array of recent log events
   const [irrigationZones, setIrrigationZones] = useState([]); // array of irrigation zones
   const [alerts, setAlerts] = useState([]); // array of alerts
+  const [networkStates, setNetworkStates] = useState([]); // array of zone network signal state dicts
   const [connected, setConnected] = useState(false);
   const socketRef = useRef(null);
 
@@ -145,6 +146,26 @@ export function BackendProvider({ children }) {
       });
     });
 
+    socket.on('network:snapshot', (snapshot) => {
+      if (cancelled) return;
+      if (snapshot && typeof snapshot === 'object') {
+        setNetworkStates(Object.values(snapshot));
+      }
+    });
+
+    socket.on('network:update', (state) => {
+      if (cancelled) return;
+      const zoneId = state?.zone;
+      if (!zoneId) return;
+      setNetworkStates(prev => {
+        const idx = prev.findIndex(n => n.zone === zoneId);
+        if (idx === -1) return [state, ...prev];
+        const next = prev.slice();
+        next[idx] = { ...next[idx], ...state };
+        return next;
+      });
+    });
+
     return () => {
       cancelled = true;
       try {
@@ -161,10 +182,17 @@ export function BackendProvider({ children }) {
     [deviceStatuses]
   );
 
+  const networkByZone = useMemo(
+    () => Object.fromEntries(networkStates.map(n => [n.zone, n])),
+    [networkStates]
+  );
+
   const value = useMemo(() => ({
     zones,
     deviceStatuses,
     deviceStatusByZone,
+    networkStates,
+    networkByZone,
     logs,
     irrigationZones,
     alerts,
@@ -175,7 +203,7 @@ export function BackendProvider({ children }) {
     refreshIrrigation,
     refreshAlerts,
     triggerIrrigation,
-  }), [zones, deviceStatuses, deviceStatusByZone, logs, irrigationZones, alerts, connected]);
+  }), [zones, deviceStatuses, deviceStatusByZone, networkStates, networkByZone, logs, irrigationZones, alerts, connected]);
 
   return <BackendContext.Provider value={value}>{children}</BackendContext.Provider>;
 }

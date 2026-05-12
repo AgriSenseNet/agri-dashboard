@@ -10,7 +10,7 @@ const ZONE_META = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs } = useBackend();
+  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs, networkByZone } = useBackend();
   const [telemetry, setTelemetry] = useState({});
 
   useEffect(() => {
@@ -64,12 +64,12 @@ export default function Dashboard() {
   const sensorCount = (z) =>
     z ? Object.keys(z).filter(k => !META_FIELDS.has(k) && z[k] != null).length : 0;
 
-  const signalQuality = (z) => {
-    if (!z) return 0;
-    const ageMs = referenceNow - (z.last_updated_ts || 0);
-    if (ageMs < 60_000)    return 95;
-    if (ageMs < 300_000)   return 80;
-    if (ageMs < 1_800_000) return 60;
+  const signalQuality = (networkState) => {
+    const dbm = networkState?.gprs_signal_dbm ?? networkState?.wifi_signal_dbm;
+    if (dbm == null) return 0;
+    if (dbm >= -50)      return 95;
+    if (dbm >= -70)      return 80;
+    if (dbm >= -85)      return 60;
     return 35;
   };
 
@@ -403,10 +403,10 @@ export default function Dashboard() {
           <div className="space-y-3 flex-1">
             {/* Sensor Kit 01 — zone1 */}
             {[
-              { label: 'Sensor Kit 01', zoneData: zone1Data, status: zone1Status },
-              { label: 'Sensor Kit 02', zoneData: zone2Data, status: zone2Status },
-            ].map(({ label, zoneData, status }) => {
-              const pct = signalQuality(zoneData);
+              { label: 'Sensor Kit 01', zoneData: zone1Data, status: zone1Status, network: networkByZone?.zone1 },
+              { label: 'Sensor Kit 02', zoneData: zone2Data, status: zone2Status, network: networkByZone?.zone2 },
+            ].map(({ label, zoneData, status, network }) => {
+              const pct = signalQuality(network);
               const offlineLabel = lastOfflineLabel(status);
               return (
                 <div key={label} className="p-3 bg-zinc-50 rounded-xl flex flex-col gap-2">
