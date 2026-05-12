@@ -1,6 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { activeAlerts } from '../data/alerts';
 import { useBackend } from '../context/BackendContext';
 
 const ZONE_META = {
@@ -10,7 +9,7 @@ const ZONE_META = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { zones, irrigationZones } = useBackend();
+  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs } = useBackend();
 
   const irrZones = useMemo(
     () => (irrigationZones || []).filter(z => z.id === 1 || z.id === 2).sort((a, b) => a.id - b.id),
@@ -29,6 +28,11 @@ export default function Dashboard() {
 
   const zone1Data = zones?.find(z => z.zone === 'zone1');
   const zone2Data = zones?.find(z => z.zone === 'zone2');
+  const zone1Status = deviceStatusByZone.zone1;
+  const zone2Status = deviceStatusByZone.zone2;
+  const activeAlerts = useMemo(() => (alerts || []).filter(alert => alert?.read === false), [alerts]);
+  const recentLogs = useMemo(() => (logs || []).slice(0, 3), [logs]);
+  const [referenceNow] = useState(() => Date.now());
 
   // 6 sensor cards use zone1, fall back to first available zone
   const zone = zone1Data || zones?.[0] || {};
@@ -47,7 +51,7 @@ export default function Dashboard() {
 
   const signalQuality = (z) => {
     if (!z) return 0;
-    const ageMs = Date.now() - (z.last_updated_ts || 0);
+    const ageMs = referenceNow - (z.last_updated_ts || 0);
     if (ageMs < 60_000)    return 95;
     if (ageMs < 300_000)   return 80;
     if (ageMs < 1_800_000) return 60;
@@ -56,16 +60,37 @@ export default function Dashboard() {
 
   const relTime = (ts) => {
     if (!ts) return 'No data';
-    const s = Math.floor((Date.now() - ts) / 1000);
+    const s = Math.floor((referenceNow - ts) / 1000);
     if (s < 60) return `${s}s ago`;
     const m = Math.floor(s / 60);
     if (m < 60) return `${m}m ago`;
     return `${Math.floor(m / 60)}h ago`;
   };
 
-  const dotColor   = (z) => !z ? 'bg-zinc-300' : z.stale ? 'bg-amber-400' : 'bg-[#24A159]';
+  const statusLabel = (status) => {
+    if (status?.status === 'online') return 'Online';
+    if (status?.status === 'offline') return 'Offline';
+    return 'Unknown';
+  };
+
+  const statusDotColor = (status, zoneData) => {
+    if (status?.status === 'online') return 'bg-[#24A159]';
+    if (status?.status === 'offline') return 'bg-red-500';
+    return !zoneData ? 'bg-zinc-300' : zoneData.stale ? 'bg-amber-400' : 'bg-zinc-300';
+  };
+
   const qualColor  = (pct) => pct >= 80 ? 'text-[#24A159]' : pct >= 50 ? 'text-amber-500' : 'text-red-500';
-  const activeCount = [zone1Data, zone2Data].filter(z => z && !z.stale).length;
+  const activeCount = [zone1Status, zone2Status].filter(status => status?.status === 'online').length;
+
+  const relEventTime = (ts) => {
+    if (!ts) return 'No data';
+    const normalizedTs = ts < 1_000_000_000_000 ? ts * 1000 : ts;
+    const s = Math.floor((referenceNow - normalizedTs) / 1000);
+    if (s < 60) return `${s}s ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    return `${Math.floor(m / 60)}h ago`;
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -298,9 +323,9 @@ export default function Dashboard() {
           <div className="space-y-3 flex-1">
             {/* Sensor Kit 01 — zone1 */}
             {[
-              { label: 'Sensor Kit 01', zoneData: zone1Data },
-              { label: 'Sensor Kit 02', zoneData: zone2Data },
-            ].map(({ label, zoneData }) => {
+              { label: 'Sensor Kit 01', zoneData: zone1Data, status: zone1Status },
+              { label: 'Sensor Kit 02', zoneData: zone2Data, status: zone2Status },
+            ].map(({ label, zoneData, status }) => {
               const pct = signalQuality(zoneData);
               return (
                 <div key={label} className="p-3 bg-zinc-50 rounded-xl flex flex-col gap-2">
@@ -311,12 +336,12 @@ export default function Dashboard() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-on-surface">{label}</p>
                       <p className="text-xs text-on-surface-variant mt-0.5">
-                        {sensorCount(zoneData)} sensors • 2G Signal
+                        {sensorCount(zoneData)} sensors • {statusLabel(status)}
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                      <span className={`w-2 h-2 rounded-full ${dotColor(zoneData)}`}></span>
-                      <span className="text-[10px] text-on-surface-variant">{relTime(zoneData?.last_updated_ts)}</span>
+                      <span className={`w-2 h-2 rounded-full ${statusDotColor(status, zoneData)}`}></span>
+                      <span className="text-[10px] text-on-surface-variant">{relTime(status?.ts || zoneData?.last_updated_ts)}</span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between px-1">
@@ -324,7 +349,9 @@ export default function Dashboard() {
                       <span className="material-symbols-outlined text-on-surface-variant text-sm">network_cell</span>
                       <span className="text-xs text-on-surface-variant">Signal</span>
                     </div>
-                    <span className={`text-xs font-bold ${qualColor(pct)}`}>{zoneData ? `${pct}%` : 'N/A'}</span>
+                    <span className={`text-xs font-bold ${status?.status === 'offline' ? 'text-red-500' : qualColor(pct)}`}>
+                      {status?.status === 'offline' ? 'Offline' : zoneData ? `${pct}%` : 'N/A'}
+                    </span>
                   </div>
                 </div>
               );
@@ -349,55 +376,64 @@ export default function Dashboard() {
         {/* Alerts Section (3 cols) */}
         <section className="lg:col-span-3 bg-white rounded-[20px] p-5 flex flex-col">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-bold text-on-surface">Alerts</h3>
-            <span className="text-xs font-bold bg-red-50 text-red-600 px-2 py-0.5 rounded-full uppercase tracking-wider">{activeAlerts.length} Active</span>
+            <h3 className="text-lg font-bold text-on-surface">Alerts & Events</h3>
+            <span className={`text-xs font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${connected ? 'bg-[#24A159]/10 text-[#24A159]' : 'bg-zinc-100 text-zinc-500'}`}>
+              {connected ? 'Live' : 'Socket Offline'}
+            </span>
           </div>
 
           <div className="space-y-3 flex-1">
-            {/* Alert 1 */}
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/60 border border-amber-100">
-              <span className="material-symbols-outlined text-amber-500 text-base mt-0.5">warning</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">High Temperature</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">Area 2 – Exceeded 38°C</p>
-                <p className="text-[10px] text-on-surface-variant font-medium mt-1">Today, 02:15 PM</p>
+            {activeAlerts.slice(0, 2).map((alert) => {
+              const isCritical = alert?.severity === 'high';
+              return (
+                <div key={alert.id} className={`flex items-start gap-2.5 p-3 rounded-xl border ${isCritical ? 'bg-red-50/60 border-red-100' : 'bg-amber-50/60 border-amber-100'}`}>
+                  <span className={`material-symbols-outlined text-base mt-0.5 ${isCritical ? 'text-red-500' : 'text-amber-500'}`}>
+                    {isCritical ? 'error' : 'warning'}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-on-surface">{alert?.type || 'Alert'}</p>
+                    <p className="text-xs text-on-surface-variant mt-0.5">{alert?.message || 'No details provided'}</p>
+                    <p className="text-[10px] text-on-surface-variant font-medium mt-1">{relEventTime(alert?.ts)}</p>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="pt-1">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Recent Device Logs</p>
+                <span className="text-[10px] font-semibold text-on-surface-variant">{recentLogs.length} shown</span>
+              </div>
+              <div className="space-y-2.5">
+                {recentLogs.length > 0 ? recentLogs.map((event, index) => (
+                  <div key={`${event.zone}-${event.ts}-${index}`} className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-on-surface">{event.zone}</p>
+                      <span className="text-[10px] text-on-surface-variant">{relEventTime(event.ts)}</span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-on-surface-variant mt-1">{event.type}</p>
+                    <p className="text-sm text-on-surface mt-1 leading-snug">{event.msg}</p>
+                  </div>
+                )) : (
+                  <div className="rounded-xl border border-dashed border-zinc-200 px-3 py-4 text-center">
+                    <p className="text-sm font-semibold text-on-surface">No log events yet</p>
+                    <p className="text-xs text-on-surface-variant mt-1">`iot-logs` events will appear here as they arrive.</p>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Alert 2 */}
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50/60 border border-red-100">
-              <span className="material-symbols-outlined text-red-500 text-base mt-0.5">error</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">Low Moisture</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">Area 4 – Below 30%</p>
-                <p className="text-[10px] text-on-surface-variant font-medium mt-1">Today, 11:42 AM</p>
+            {activeAlerts.length === 0 && recentLogs.length === 0 && (
+              <div className="rounded-xl border border-dashed border-zinc-200 px-3 py-4 text-center">
+                <p className="text-sm font-semibold text-on-surface">No active alerts</p>
+                <p className="text-xs text-on-surface-variant mt-1">The dashboard is waiting for alert and log traffic from the backend.</p>
               </div>
-            </div>
-
-            {/* Alert 3 */}
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-green-50/60 border border-green-100">
-              <span className="material-symbols-outlined text-[#24A159] text-base mt-0.5">check_circle</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">Irrigation Complete</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">Area 1 – 15 min cycle done</p>
-                <p className="text-[10px] text-on-surface-variant font-medium mt-1">Today, 09:30 AM</p>
-              </div>
-            </div>
-
-            {/* Alert 4 */}
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/60 border border-amber-100">
-              <span className="material-symbols-outlined text-amber-500 text-base mt-0.5">wifi_tethering_error</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">Signal Degraded</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">North Sector – Intermittent</p>
-                <p className="text-[10px] text-on-surface-variant font-medium mt-1">Yesterday, 06:18 PM</p>
-              </div>
-            </div>
+            )}
           </div>
 
           <button onClick={() => navigate('/alerts')} className="mt-3 w-full py-2 rounded-xl bg-surface-container-high text-sm font-bold text-on-surface hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5">
             <span className="material-symbols-outlined text-sm">notification_important</span>
-            View All Alerts
+            Open Alert Center
           </button>
         </section>
       </div>

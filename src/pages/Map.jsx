@@ -1,6 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Box, Cylinder, Sky, Text } from '@react-three/drei';
+import { useBackend } from '../context/BackendContext';
 
 // --- 3D Components ---
 
@@ -139,9 +140,22 @@ function Billboard({ text, position, color }) {
 
 // --- Main Map Component ---
 export default function Map() {
+  const { deviceStatusByZone } = useBackend();
   const [is3D, setIs3D] = useState(false);
   const [activeArea, setActiveArea] = useState(1);
   const containerRef = useRef(null);
+  const deviceToneByArea = useMemo(() => ({
+    1: deviceStatusByZone.zone1?.status === 'online'
+      ? { dot: 'bg-[#24A159]', text: 'text-[#24A159]', label: 'Connected', hex: '#24A159' }
+      : deviceStatusByZone.zone1?.status === 'offline'
+        ? { dot: 'bg-red-500', text: 'text-red-500', label: 'Offline', hex: '#ef4444' }
+        : { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown', hex: '#a1a1aa' },
+    2: deviceStatusByZone.zone2?.status === 'online'
+      ? { dot: 'bg-[#24A159]', text: 'text-[#24A159]', label: 'Connected', hex: '#24A159' }
+      : deviceStatusByZone.zone2?.status === 'offline'
+        ? { dot: 'bg-red-500', text: 'text-red-500', label: 'Offline', hex: '#ef4444' }
+        : { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown', hex: '#a1a1aa' },
+  }), [deviceStatusByZone]);
 
   // Calendar State
   const [selectedDate, setSelectedDate] = useState('Today');
@@ -223,8 +237,8 @@ export default function Map() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Device Status</span>
-                  <span className="text-sm font-semibold text-[#24A159] mt-1 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-[#24A159]"></span> Connected
+                  <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${deviceToneByArea[1].text}`}>
+                    <span className={`w-2 h-2 rounded-full ${deviceToneByArea[1].dot}`}></span> {deviceToneByArea[1].label}
                   </span>
                 </div>
                 <div className="flex flex-col">
@@ -281,8 +295,8 @@ export default function Map() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Device Status</span>
-                  <span className="text-sm font-semibold text-[#24A159] mt-1 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-[#24A159]"></span> Connected
+                  <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${deviceToneByArea[2].text}`}>
+                    <span className={`w-2 h-2 rounded-full ${deviceToneByArea[2].dot}`}></span> {deviceToneByArea[2].label}
                   </span>
                 </div>
                 <div className="flex flex-col">
@@ -379,6 +393,7 @@ export default function Map() {
                   <g onClick={() => handle2DAreaClick(1)} className="cursor-pointer hover:opacity-90 transition-opacity">
                     <rect x="50" y="100" width="350" height="400" fill="#f0fdfa" stroke="#0ea5e9" strokeWidth="4" />
                     <rect x="60" y="110" width="330" height="380" fill="url(#plants-greenhouse)" />
+                    <circle cx="85" cy="135" r="8" fill={deviceToneByArea[1].hex} />
                     {/* Roof lines */}
                     <line x1="50" y1="300" x2="400" y2="300" stroke="#0ea5e9" strokeWidth="6" opacity="0.4" />
                     <line x1="225" y1="100" x2="225" y2="500" stroke="#0ea5e9" strokeWidth="6" opacity="0.4" />
@@ -392,6 +407,7 @@ export default function Map() {
                   <g onClick={() => handle2DAreaClick(2)} className="cursor-pointer hover:opacity-90 transition-opacity">
                     <rect x="600" y="50" width="350" height="500" fill="#fef3c7" stroke="#d97706" strokeWidth="4" />
                     <rect x="610" y="60" width="330" height="480" fill="url(#plants-openbed)" opacity="0.8" />
+                    <circle cx="635" cy="85" r="8" fill={deviceToneByArea[2].hex} />
                     {/* Soil Rows */}
                     <line x1="650" y1="50" x2="650" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
                     <line x1="720" y1="50" x2="720" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />

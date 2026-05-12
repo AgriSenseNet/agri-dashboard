@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
 import { createSocket } from '../services/socket';
@@ -6,6 +7,8 @@ const BackendContext = createContext(null);
 
 export function BackendProvider({ children }) {
   const [zones, setZones] = useState([]); // sensor zones (array of zone-state dicts)
+  const [deviceStatuses, setDeviceStatuses] = useState([]); // array of zone device status dicts
+  const [logs, setLogs] = useState([]); // array of recent log events
   const [irrigationZones, setIrrigationZones] = useState([]); // array of irrigation zones
   const [alerts, setAlerts] = useState([]); // array of alerts
   const [connected, setConnected] = useState(false);
@@ -19,6 +22,16 @@ export function BackendProvider({ children }) {
   const refreshIrrigation = async () => {
     const data = await api.getIrrigationZones();
     setIrrigationZones(Array.isArray(data?.zones) ? data.zones : []);
+  };
+
+  const refreshDevices = async () => {
+    const data = await api.getDevices();
+    setDeviceStatuses(Array.isArray(data?.devices) ? data.devices : []);
+  };
+
+  const refreshLogs = async () => {
+    const data = await api.getLogs({ limit: 100 });
+    setLogs(Array.isArray(data?.events) ? data.events : []);
   };
 
   const refreshAlerts = async () => {
@@ -41,7 +54,7 @@ export function BackendProvider({ children }) {
 
     (async () => {
       try {
-        await Promise.all([refreshSensors(), refreshIrrigation(), refreshAlerts()]);
+        await Promise.all([refreshSensors(), refreshDevices(), refreshLogs(), refreshIrrigation(), refreshAlerts()]);
       } catch {
         // ignore; UI can still render
       }
@@ -77,6 +90,42 @@ export function BackendProvider({ children }) {
       });
     });
 
+    socket.on('device-status:snapshot', (snapshot) => {
+      if (cancelled) return;
+      if (Array.isArray(snapshot)) {
+        setDeviceStatuses(snapshot);
+        return;
+      }
+      if (snapshot && typeof snapshot === 'object') {
+        setDeviceStatuses(Object.values(snapshot));
+      }
+    });
+
+    socket.on('device-status:update', (status) => {
+      if (cancelled) return;
+      const zoneId = status?.zone;
+      if (!zoneId) return;
+      setDeviceStatuses(prev => {
+        const idx = prev.findIndex(item => item.zone === zoneId);
+        if (idx === -1) return [status, ...prev];
+        const next = prev.slice();
+        next[idx] = { ...next[idx], ...status };
+        return next;
+      });
+    });
+
+    socket.on('log:snapshot', (snapshot) => {
+      if (cancelled) return;
+      if (!Array.isArray(snapshot)) return;
+      setLogs(snapshot);
+    });
+
+    socket.on('log:new', (event) => {
+      if (cancelled) return;
+      if (!event || typeof event !== 'object') return;
+      setLogs(prev => [event, ...prev].slice(0, 100));
+    });
+
     socket.on('alert:new', (alert) => {
       if (cancelled) return;
       if (!alert || typeof alert !== 'object') return;
@@ -107,16 +156,26 @@ export function BackendProvider({ children }) {
     };
   }, []);
 
+  const deviceStatusByZone = useMemo(
+    () => Object.fromEntries(deviceStatuses.map(status => [status.zone, status])),
+    [deviceStatuses]
+  );
+
   const value = useMemo(() => ({
     zones,
+    deviceStatuses,
+    deviceStatusByZone,
+    logs,
     irrigationZones,
     alerts,
     connected,
     refreshSensors,
+    refreshDevices,
+    refreshLogs,
     refreshIrrigation,
     refreshAlerts,
     triggerIrrigation,
-  }), [zones, irrigationZones, alerts, connected]);
+  }), [zones, deviceStatuses, deviceStatusByZone, logs, irrigationZones, alerts, connected]);
 
   return <BackendContext.Provider value={value}>{children}</BackendContext.Provider>;
 }

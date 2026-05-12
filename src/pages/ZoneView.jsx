@@ -219,10 +219,17 @@ function toArea(data, lo, hi) {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function ZoneView() {
-  const { zones, connected } = useBackend();
+  const { zones, connected, deviceStatusByZone } = useBackend();
   const [activeIdx, setActiveIdx] = useState(0);
   const [is3D, setIs3D] = useState(false);
   const containerRef = useRef(null);
+
+  const getDeviceTone = (zoneKey) => {
+    const status = deviceStatusByZone[zoneKey]?.status;
+    if (status === 'online') return { dot: 'bg-green-500', fill: '#22c55e', label: 'Online' };
+    if (status === 'offline') return { dot: 'bg-red-500', fill: '#ef4444', label: 'Offline' };
+    return { dot: 'bg-zinc-300', fill: '#a1a1aa', label: 'Unknown' };
+  };
 
   // Merge live zone data with static metadata by sorted index
   const mergedZones = useMemo(() => {
@@ -299,6 +306,8 @@ export default function ZoneView() {
           {mergedZones.map((z, idx) => {
             const isActive = activeIdx === idx;
             const rz = z.readings;
+            const zoneKey = rz?.zone || `zone${idx + 1}`;
+            const deviceTone = getDeviceTone(zoneKey);
             return (
               <button
                 key={z.id}
@@ -318,7 +327,7 @@ export default function ZoneView() {
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
                     <span className="text-[10px] font-bold text-on-surface-variant">{z.label}</span>
-                    <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-zinc-300'}`} />
+                    <span className={`w-2 h-2 rounded-full ${deviceTone.dot}`} />
                   </div>
                 </div>
 
@@ -424,6 +433,8 @@ export default function ZoneView() {
                     const isActive = activeIdx === idx;
                     const cx = x + w / 2;
                     const cy = y + h / 2;
+                    const zoneKey = z.readings?.zone || `zone${idx + 1}`;
+                    const deviceTone = getDeviceTone(zoneKey);
                     return (
                       <g key={z.id} onClick={() => selectZone(idx)} style={{ cursor: 'pointer' }}>
                         {/* Zone fill */}
@@ -435,7 +446,7 @@ export default function ZoneView() {
                           rx="10"
                         />
                         {/* Live indicator dot */}
-                        <circle cx={x + 16} cy={y + 16} r="7" fill={connected ? '#22c55e' : '#a1a1aa'} />
+                        <circle cx={x + 16} cy={y + 16} r="7" fill={deviceTone.fill} />
                         {/* Label card */}
                         <rect x={cx - 68} y={cy - 26} width="136" height="52" rx="10"
                           fill="white" style={{ filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.12))' }} />
