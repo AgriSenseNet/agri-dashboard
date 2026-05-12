@@ -39,8 +39,8 @@ export function BackendProvider({ children }) {
     setAlerts(Array.isArray(data?.alerts) ? data.alerts : []);
   };
 
-  const triggerIrrigation = async ({ zoneId, action = 'TOGGLE', reason }) => {
-    const payload = await api.triggerIrrigation({ zone_id: zoneId, action, reason });
+  const triggerIrrigation = async ({ zoneId, action = 'TOGGLE', reason, duration }) => {
+    const payload = await api.triggerIrrigation({ zone_id: zoneId, action, reason, duration });
     // optimistic update: server also emits irrigation:update
     const updated = payload?.zone;
     if (updated?.id != null) {
