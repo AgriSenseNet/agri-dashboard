@@ -55,7 +55,14 @@ export const api = {
     }),
 
   getAlerts: (limit = 100) => request(`/alerts?limit=${limit}`),
-  getWeather: () => request('/weather/forecast'),
+  getWeather: ({ lat, lon } = {}) => {
+    const params = new URLSearchParams();
+    if (lat != null) params.set('lat', String(lat));
+    if (lon != null) params.set('lon', String(lon));
+    return request(`/weather/forecast${params.toString() ? `?${params}` : ''}`);
+  },
+  getFields: () => request('/fields/'),
+  getField: (fieldId) => request(`/fields/${encodeURIComponent(fieldId)}`),
 
   getTelemetryZones: () => request('/telemetry/zones'),
   getTelemetryHistory: (zone, field, start, stop) =>
