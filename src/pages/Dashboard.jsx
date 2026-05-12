@@ -3,14 +3,26 @@ import { useNavigate } from 'react-router-dom';
 import { useBackend } from '../context/BackendContext';
 import { api } from '../services/api';
 
-const ZONE_META = {
-  1: { label: 'Zone 1', type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
-  2: { label: 'Zone 2', type: 'OPEN FIELD',  image: '/zone2-tomato.webp' },
+// Visual-only zone metadata (image + scene type). Real crop/area/coords come from
+// the backend `fields` table via BackendContext.
+const ZONE_VISUALS = {
+  1: { type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
+  2: { type: 'OPEN FIELD', image: '/zone2-tomato.webp' },
 };
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs, networkByZone } = useBackend();
+  const {
+    zones,
+    irrigationZones,
+    alerts,
+    connected,
+    deviceStatusByZone,
+    logs,
+    networkByZone,
+    fieldsByZone,
+    weather,
+  } = useBackend();
   const [telemetry, setTelemetry] = useState({});
 
   useEffect(() => {
@@ -132,60 +144,93 @@ export default function Dashboard() {
       {/* ====== ROW 1: Weather + Mini Map + Irrigation ====== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-        {/* Weather Card (4 cols) */}
-        <section className="lg:col-span-4 bg-white rounded-[20px] p-6 flex flex-col gap-6">
-          {/* Top row: location + date */}
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-2 text-on-surface-variant">
-              <span className="material-symbols-outlined text-base">location_on</span>
-              <span className="text-sm font-semibold">Weilburg, Germany</span>
-            </div>
-            <span className="text-on-surface-variant text-xs font-medium">Tue, 10 Sep 2024 · 09:37 AM</span>
-          </div>
+        {/* Weather Card (4 cols) — live data from /api/weather/forecast */}
+        {(() => {
+          const hourly = weather?.hourly;
+          const daily = weather?.daily;
+          // Pick the most recent hourly index (latest forecast point that's not in the future).
+          const pickHourly = (key) => {
+            const arr = hourly?.[key];
+            if (!Array.isArray(arr) || arr.length === 0) return null;
+            return arr[0];
+          };
+          const temp = pickHourly('temperature_2m');
+          const humidity = pickHourly('relative_humidity_2m');
+          const precipitation = pickHourly('precipitation');
+          const windSpeed = pickHourly('wind_speed_10m');
+          const tempMax = daily?.temperature_2m_max?.[0];
+          const tempMin = daily?.temperature_2m_min?.[0];
+          const uvIndex = daily?.uv_index_max?.[0];
+          const firstZoneField = fieldsByZone?.zone1 || Object.values(fieldsByZone || {})[0];
+          const lat = firstZoneField?.lat;
+          const lon = firstZoneField?.lon;
+          const location = lat != null && lon != null
+            ? `${Number(lat).toFixed(2)}°, ${Number(lon).toFixed(2)}°`
+            : 'Farm location';
+          const now = new Date();
+          const dateLabel = now.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+          const timeLabel = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const isRaining = precipitation != null && precipitation > 0.1;
+          const condition = isRaining ? 'Rainy' : (temp != null && temp >= 25 ? 'Warm' : temp != null && temp < 10 ? 'Cold' : 'Mild');
+          const conditionIcon = isRaining ? 'rainy' : (temp != null && temp >= 25 ? 'wb_sunny' : 'partly_cloudy_day');
+          const uvLabel = uvIndex == null ? '—' : uvIndex < 3 ? 'Low' : uvIndex < 6 ? 'Moderate' : uvIndex < 8 ? 'High' : 'Very High';
 
-          {/* Temperature + Weather Info */}
-          <div className="flex items-center gap-6">
-
-            {/* Left: temp + condition */}
-            <div className="flex flex-col items-center flex-shrink-0 w-36">
-              <div className="flex items-start gap-1">
-                <span className="text-8xl font-black tracking-tighter text-on-surface leading-none">24</span>
-                <span className="text-3xl font-semibold text-on-surface-variant mt-3">°C</span>
-              </div>
-              <span
-                className="material-symbols-outlined text-amber-400 mt-4"
-                style={{ fontSize: '56px', fontVariationSettings: "'FILL' 1" }}
-              >wb_sunny</span>
-              <p className="text-base font-bold text-on-surface mt-2">Sunny</p>
-              <p className="text-sm text-on-surface-variant mt-0.5">H: 46° · L: 52°</p>
-            </div>
-
-            {/* Divider */}
-            <div className="w-px self-stretch bg-zinc-100 flex-shrink-0" />
-
-            {/* Right: detail grid */}
-            <div className="flex-1 grid grid-cols-2 gap-3">
-              {[
-                { icon: 'air',                  label: 'Wind Speed', value: '2',    unit: 'm/s'      },
-                { icon: 'humidity_percentage',  label: 'Humidity',   value: '82',   unit: '%'        },
-                { icon: 'speed',                label: 'Pressure',   value: '1013', unit: 'hPa'      },
-                { icon: 'light_mode',           label: 'UV Index',   value: '5',    unit: 'Moderate' },
-              ].map(({ icon, label, value, unit }) => (
-                <div key={label} className="bg-zinc-50 rounded-xl p-3 flex flex-col items-center text-center relative overflow-hidden">
-                  <div className="absolute -right-3 -bottom-3 opacity-[0.06] pointer-events-none">
-                    <span className="material-symbols-outlined" style={{ fontSize: '72px' }}>{icon}</span>
-                  </div>
-                  <span className="material-symbols-outlined text-on-surface-variant text-2xl">{icon}</span>
-                  <span className="text-[10px] text-on-surface-variant uppercase font-semibold tracking-wider mt-1.5">{label}</span>
-                  <div className="flex items-baseline gap-1 mt-1">
-                    <span className="text-2xl font-black text-on-surface">{value}</span>
-                    <span className="text-xs text-on-surface-variant">{unit}</span>
-                  </div>
+          return (
+            <section className="lg:col-span-4 bg-white rounded-[20px] p-6 flex flex-col gap-6">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2 text-on-surface-variant">
+                  <span className="material-symbols-outlined text-base">location_on</span>
+                  <span className="text-sm font-semibold">{location}</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
+                <span className="text-on-surface-variant text-xs font-medium">{dateLabel} · {timeLabel}</span>
+              </div>
+
+              <div className="flex items-center gap-6">
+                <div className="flex flex-col items-center flex-shrink-0 w-36">
+                  <div className="flex items-start gap-1">
+                    <span className="text-8xl font-black tracking-tighter text-on-surface leading-none">
+                      {temp != null ? Math.round(temp) : '—'}
+                    </span>
+                    <span className="text-3xl font-semibold text-on-surface-variant mt-3">°C</span>
+                  </div>
+                  <span
+                    className="material-symbols-outlined text-amber-400 mt-4"
+                    style={{ fontSize: '56px', fontVariationSettings: "'FILL' 1" }}
+                  >{conditionIcon}</span>
+                  <p className="text-base font-bold text-on-surface mt-2">{condition}</p>
+                  <p className="text-sm text-on-surface-variant mt-0.5">
+                    {tempMax != null && tempMin != null
+                      ? `H: ${Math.round(tempMax)}° · L: ${Math.round(tempMin)}°`
+                      : '—'}
+                  </p>
+                </div>
+
+                <div className="w-px self-stretch bg-zinc-100 flex-shrink-0" />
+
+                <div className="flex-1 grid grid-cols-2 gap-3">
+                  {[
+                    { icon: 'air',                 label: 'Wind Speed', value: windSpeed != null ? windSpeed.toFixed(1) : '—',     unit: 'm/s' },
+                    { icon: 'humidity_percentage', label: 'Humidity',   value: humidity != null ? Math.round(humidity).toString() : '—', unit: '%'   },
+                    { icon: 'rainy',               label: 'Rain',       value: precipitation != null ? precipitation.toFixed(1) : '—',  unit: 'mm'  },
+                    { icon: 'light_mode',          label: 'UV Index',   value: uvIndex != null ? Math.round(uvIndex).toString() : '—',  unit: uvLabel },
+                  ].map(({ icon, label, value, unit }) => (
+                    <div key={label} className="bg-zinc-50 rounded-xl p-3 flex flex-col items-center text-center relative overflow-hidden">
+                      <div className="absolute -right-3 -bottom-3 opacity-[0.06] pointer-events-none">
+                        <span className="material-symbols-outlined" style={{ fontSize: '72px' }}>{icon}</span>
+                      </div>
+                      <span className="material-symbols-outlined text-on-surface-variant text-2xl">{icon}</span>
+                      <span className="text-[10px] text-on-surface-variant uppercase font-semibold tracking-wider mt-1.5">{label}</span>
+                      <div className="flex items-baseline gap-1 mt-1">
+                        <span className="text-2xl font-black text-on-surface">{value}</span>
+                        <span className="text-xs text-on-surface-variant">{unit}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Mini Satellite Map Card (3 cols) */}
         <section className="lg:col-span-3 bg-white rounded-[20px] overflow-hidden relative min-h-[260px]">
@@ -277,16 +322,21 @@ export default function Dashboard() {
 
           <div className="grid grid-cols-2 gap-3 flex-1">
             {irrZones.map(z => {
-              const meta = ZONE_META[z.id] || { label: `Zone ${z.id}`, type: 'FIELD', image: null };
+              const visual = ZONE_VISUALS[z.id] || { type: 'FIELD', image: null };
               const isActive = z.status === 'active';
               const sensor = sensorByZoneNum[z.id];
               const moisture = sensor?.soil_moisture ?? z.moisture;
+              const fieldMeta = fieldsByZone?.[`zone${z.id}`];
+              const label = `Zone ${z.id}`;
+              const cropLabel = fieldMeta?.crop_type
+                ? `${visual.type} · ${String(fieldMeta.crop_type).toUpperCase()}`
+                : visual.type;
 
               return (
                 <div key={z.id} className="rounded-2xl border border-zinc-100 overflow-hidden flex flex-col">
                   {/* Zone image */}
                   <div className="relative aspect-[16/9] overflow-hidden bg-zinc-100">
-                    {meta.image && <img src={meta.image} alt={meta.label} className="w-full h-full object-cover" />}
+                    {visual.image && <img src={visual.image} alt={label} className="w-full h-full object-cover" />}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
                     <div className="absolute top-2 left-2">
                       <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold backdrop-blur-sm border ${isActive ? 'bg-[#24A159]/90 text-white border-[#24A159]/30' : 'bg-white/80 text-zinc-700 border-white/30'}`}>
@@ -295,8 +345,8 @@ export default function Dashboard() {
                       </span>
                     </div>
                     <div className="absolute bottom-2 left-2">
-                      <p className="text-white font-bold text-xs drop-shadow">{meta.label}</p>
-                      <p className="text-white/70 text-[10px] drop-shadow">{meta.type}</p>
+                      <p className="text-white font-bold text-xs drop-shadow">{label}</p>
+                      <p className="text-white/70 text-[10px] drop-shadow">{cropLabel}</p>
                     </div>
                   </div>
 

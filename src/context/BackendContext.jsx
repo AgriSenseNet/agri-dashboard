@@ -19,6 +19,9 @@ export function BackendProvider({ children }) {
   // predictionsByZone[zone] = { yield, growth_stage, irrigation, water_stress, moisture_forecast, anomalies }
   const [predictionsByZone, setPredictionsByZone] = useState({});
   const [predictionsError, setPredictionsError] = useState(null);
+  // fieldsByZone['zone1'] = { field_id, crop_type, lat, lon, soil_ph, ... }
+  const [fieldsByZone, setFieldsByZone] = useState({});
+  const [weather, setWeather] = useState(null);
   const socketRef = useRef(null);
 
   const refreshSensors = async () => {
@@ -65,6 +68,29 @@ export function BackendProvider({ children }) {
     }
   };
 
+  const refreshFields = async () => {
+    try {
+      const data = await api.getFields();
+      const next = {};
+      (data?.fields || []).forEach(f => {
+        const key = f.zone || f.field_id;
+        if (key) next[key] = f;
+      });
+      setFieldsByZone(next);
+    } catch {
+      // ignore — UI falls back to defaults
+    }
+  };
+
+  const refreshWeather = async (lat, lon) => {
+    try {
+      const data = await api.getWeather(lat != null && lon != null ? { lat, lon } : {});
+      setWeather(data);
+    } catch {
+      setWeather(null);
+    }
+  };
+
   const triggerIrrigation = async ({ zoneId, action = 'TOGGLE', reason, duration }) => {
     const payload = await api.triggerIrrigation({ zone_id: zoneId, action, reason, duration });
     // optimistic update: server also emits irrigation:update
@@ -87,7 +113,15 @@ export function BackendProvider({ children }) {
           refreshIrrigation(),
           refreshAlerts(),
           refreshPredictions(),
+          refreshFields(),
         ]);
+        // After fields land we know the farm's coordinates — fetch the weather for them.
+        const firstField = Object.values((await api.getFields().catch(() => ({})))?.fields || {})[0];
+        if (firstField?.lat != null && firstField?.lon != null) {
+          await refreshWeather(firstField.lat, firstField.lon);
+        } else {
+          await refreshWeather();
+        }
       } catch {
         // ignore; UI can still render
       }
@@ -97,6 +131,13 @@ export function BackendProvider({ children }) {
     const predictionsTimer = setInterval(() => {
       if (!cancelled) refreshPredictions();
     }, PREDICTIONS_POLL_MS);
+
+    // Weather refreshes every 10 minutes — Open-Meteo data doesn't change faster than that.
+    const weatherTimer = setInterval(() => {
+      if (cancelled) return;
+      const first = Object.values(fieldsByZone)[0];
+      refreshWeather(first?.lat, first?.lon);
+    }, 10 * 60 * 1000);
 
     const socket = createSocket();
     socketRef.current = socket;
@@ -206,6 +247,7 @@ export function BackendProvider({ children }) {
     return () => {
       cancelled = true;
       clearInterval(predictionsTimer);
+      clearInterval(weatherTimer);
       try {
         socket.removeAllListeners();
         socket.disconnect();
@@ -237,14 +279,18 @@ export function BackendProvider({ children }) {
     connected,
     predictionsByZone,
     predictionsError,
+    fieldsByZone,
+    weather,
     refreshSensors,
     refreshDevices,
     refreshLogs,
     refreshIrrigation,
     refreshAlerts,
     refreshPredictions,
+    refreshFields,
+    refreshWeather,
     triggerIrrigation,
-  }), [zones, deviceStatuses, deviceStatusByZone, networkStates, networkByZone, logs, irrigationZones, alerts, connected, predictionsByZone, predictionsError]);
+  }), [zones, deviceStatuses, deviceStatusByZone, networkStates, networkByZone, logs, irrigationZones, alerts, connected, predictionsByZone, predictionsError, fieldsByZone, weather]);
 
   return <BackendContext.Provider value={value}>{children}</BackendContext.Provider>;
 }

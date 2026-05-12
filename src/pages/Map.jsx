@@ -19,9 +19,10 @@ const relTime = (ts) => {
 
 // ─── zone & sensor metadata ──────────────────────────────────────────────────
 
-const ZONE_META = {
-  1: { type: 'GREENHOUSE', area: '100 m²' },
-  2: { type: 'OPEN FIELD', area: '200 m²' },
+// Visual-only metadata; crop, lat/lon and soil_ph come from the backend `fields` table.
+const ZONE_VISUALS = {
+  1: { type: 'GREENHOUSE' },
+  2: { type: 'OPEN FIELD' },
 };
 
 const SENSOR_CONFIG = [
@@ -255,8 +256,10 @@ export default function Map() {
   const isToday = dayStart.getTime() === todayMidnight.getTime();
   const nowX = isToday ? ((new Date().getTime() - dayStart.getTime()) / 86_400_000) * 1000 : null;
 
-  // ── backend context — sensor zones + irrigation ───────────────
-  const { zones: sensorZones, irrigationZones } = useBackend();
+  // ── backend context — sensor zones + irrigation + field metadata ───────
+  const { zones: sensorZones, irrigationZones, fieldsByZone } = useBackend();
+  const zone1Field = fieldsByZone?.zone1;
+  const zone2Field = fieldsByZone?.zone2;
 
   const deviceStatus = (zoneKey) => {
     const z = (sensorZones || []).find(s => s.zone === zoneKey);
@@ -319,11 +322,14 @@ export default function Map() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col">
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>Crop</span>
-                  <span className={`text-xl font-semibold ${activeArea === 1 ? 'text-white' : ''}`}>Tomato</span>
+                  <span className={`text-xl font-semibold ${activeArea === 1 ? 'text-white' : ''}`}>{zone1Field?.crop_type || '—'}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>Land Area</span>
-                  <span className={`text-xl font-semibold ${activeArea === 1 ? 'text-white' : ''}`}>100 <span className={`text-sm font-normal ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>m²</span></span>
+                  <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>{zone1Field?.soil_ph != null ? 'Soil pH' : 'Land Area'}</span>
+                  <span className={`text-xl font-semibold ${activeArea === 1 ? 'text-white' : ''}`}>
+                    {zone1Field?.soil_ph != null ? Number(zone1Field.soil_ph).toFixed(1) : '100'}
+                    <span className={`text-sm font-normal ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>{zone1Field?.soil_ph != null ? ' pH' : ' m²'}</span>
+                  </span>
                 </div>
                 <div className="flex flex-col">
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>Device Status</span>
@@ -379,11 +385,14 @@ export default function Map() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col">
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>Crop</span>
-                  <span className={`text-xl font-semibold ${activeArea === 2 ? 'text-white' : ''}`}>Chilly</span>
+                  <span className={`text-xl font-semibold ${activeArea === 2 ? 'text-white' : ''}`}>{zone2Field?.crop_type || '—'}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>Land Area</span>
-                  <span className={`text-xl font-semibold ${activeArea === 2 ? 'text-white' : ''}`}>200 <span className={`text-sm font-normal ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>m²</span></span>
+                  <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>{zone2Field?.soil_ph != null ? 'Soil pH' : 'Land Area'}</span>
+                  <span className={`text-xl font-semibold ${activeArea === 2 ? 'text-white' : ''}`}>
+                    {zone2Field?.soil_ph != null ? Number(zone2Field.soil_ph).toFixed(1) : '200'}
+                    <span className={`text-sm font-normal ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>{zone2Field?.soil_ph != null ? ' pH' : ' m²'}</span>
+                  </span>
                 </div>
                 <div className="flex flex-col">
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>Device Status</span>
@@ -464,7 +473,12 @@ export default function Map() {
             {/* Zone label overlay */}
             <div className="absolute bottom-3 left-4 pointer-events-none">
               <p className="text-white font-bold text-sm drop-shadow">Zone {activeArea}</p>
-              <p className="text-white/80 text-xs drop-shadow uppercase tracking-wide">{ZONE_META[activeArea].type} · {ZONE_META[activeArea].area}</p>
+              <p className="text-white/80 text-xs drop-shadow uppercase tracking-wide">
+                {ZONE_VISUALS[activeArea]?.type || 'FIELD'}
+                {(activeArea === 1 ? zone1Field : zone2Field)?.crop_type
+                  ? ` · ${(activeArea === 1 ? zone1Field : zone2Field).crop_type}`
+                  : ''}
+              </p>
             </div>
           </div>
 

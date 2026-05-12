@@ -1,15 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { useBackend } from '../context/BackendContext';
 
-const ZONE_META = {
-  zone1: { label: 'Zone 1', type: 'GREENHOUSE',  crop: 'Mixed Crops', area: '100 m²', image: '/zone1-greenhouse.webp' },
-  zone2: { label: 'Zone 2', type: 'OPEN FIELD',  crop: 'Mixed Crops', area: '200 m²', image: '/zone2-tomato.webp' },
+// Visual-only metadata (zone type + image). Crop type and other dynamic field
+// metadata come from the backend `fields` table via BackendContext.
+const ZONE_VISUALS = {
+  zone1: { type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
+  zone2: { type: 'OPEN FIELD', image: '/zone2-tomato.webp' },
 };
 
 const fmtZone = (id) => id ? id.replace(/^zone(\d+)$/i, 'Zone $1') : 'Zone';
 
-const defaultMeta = (zoneId) =>
-  ZONE_META[zoneId] || { label: zoneId, type: 'FIELD', crop: '—', area: '—' };
+const buildMeta = (zoneId, fieldMeta) => {
+  const visual = ZONE_VISUALS[zoneId] || { type: 'FIELD', image: null };
+  return {
+    label: fmtZone(zoneId),
+    type: visual.type,
+    image: visual.image,
+    crop: fieldMeta?.crop_type || '—',
+    soil_ph: fieldMeta?.soil_ph,
+    field_capacity_vwc: fieldMeta?.field_capacity_vwc,
+    planting_date: fieldMeta?.planting_date,
+  };
+};
 
 const luxLabel = (v) => {
   if (v == null) return '—';
@@ -56,7 +68,7 @@ const signalQuality = (networkState) => {
 };
 
 export default function Sensors() {
-  const { zones, irrigationZones, connected, deviceStatusByZone, networkByZone } = useBackend();
+  const { zones, irrigationZones, connected, deviceStatusByZone, networkByZone, fieldsByZone } = useBackend();
   const zoneList = useMemo(() => (zones || []).slice().sort((a, b) => String(a.zone).localeCompare(String(b.zone))), [zones]);
   const [activeZone, setActiveZone] = useState(() => zoneList?.[0]?.zone || null);
   const activeData = useMemo(() => zoneList.find(z => z.zone === activeZone) || zoneList[0], [zoneList, activeZone]);
@@ -150,7 +162,7 @@ export default function Sensors() {
           {/* Zone Cards */}
           <div className="flex flex-col gap-4">
             {zoneList.map(z => {
-              const meta = defaultMeta(z.zone);
+              const meta = buildMeta(z.zone, fieldsByZone?.[z.zone]);
               const isActive = activeZone === z.zone;
               const deviceTone = getDeviceTone(deviceStatusByZone[z.zone]);
               const zoneNum = parseInt(z.zone?.replace(/\D/g, ''), 10);
@@ -173,15 +185,17 @@ export default function Sensors() {
                     </button>
                   </div>
 
-                  {/* Crop + Land Area */}
+                  {/* Crop + Soil pH (from fields table) */}
                   <div className="grid grid-cols-2 gap-3 mb-3">
                     <div>
                       <p className={`text-[10px] font-semibold uppercase tracking-wider ${isActive ? 'text-white/60' : 'text-on-surface-variant'}`}>Crop</p>
                       <p className={`text-sm font-bold mt-0.5 ${isActive ? 'text-white' : 'text-on-surface'}`}>{meta.crop}</p>
                     </div>
                     <div>
-                      <p className={`text-[10px] font-semibold uppercase tracking-wider ${isActive ? 'text-white/60' : 'text-on-surface-variant'}`}>Land Area</p>
-                      <p className={`text-sm font-bold mt-0.5 ${isActive ? 'text-white' : 'text-on-surface'}`}>{meta.area}</p>
+                      <p className={`text-[10px] font-semibold uppercase tracking-wider ${isActive ? 'text-white/60' : 'text-on-surface-variant'}`}>Soil pH</p>
+                      <p className={`text-sm font-bold mt-0.5 ${isActive ? 'text-white' : 'text-on-surface'}`}>
+                        {meta.soil_ph != null ? Number(meta.soil_ph).toFixed(1) : '—'}
+                      </p>
                     </div>
                   </div>
 
@@ -248,7 +262,7 @@ export default function Sensors() {
 
           {/* Zone Field Image */}
           {(() => {
-            const meta = defaultMeta(activeData?.zone);
+            const meta = buildMeta(activeData?.zone, fieldsByZone?.[activeData?.zone]);
             const deviceTone = getDeviceTone(activeDeviceStatus);
             return (
               <div className="w-full h-[300px] relative border-b border-zinc-100 overflow-hidden bg-zinc-100">
@@ -270,7 +284,7 @@ export default function Sensors() {
                 </div>
                 <div className="absolute bottom-3 left-4">
                   <p className="text-white font-bold text-sm drop-shadow">{meta.label}</p>
-                  <p className="text-white/80 text-xs drop-shadow">{meta.type} · {meta.area}</p>
+                  <p className="text-white/80 text-xs drop-shadow">{meta.type}{meta.crop && meta.crop !== '—' ? ` · ${meta.crop}` : ''}</p>
                 </div>
               </div>
             );

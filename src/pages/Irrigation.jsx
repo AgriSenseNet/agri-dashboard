@@ -2,9 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { useBackend } from '../context/BackendContext';
 import { api } from '../services/api';
 
-const ZONE_META = {
-  1: { label: 'Zone 1', type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
-  2: { label: 'Zone 2', type: 'OPEN FIELD',  image: '/zone2-tomato.webp' },
+// Visual-only metadata; crop type comes from the backend `fields` table.
+const ZONE_VISUALS = {
+  1: { type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
+  2: { type: 'OPEN FIELD', image: '/zone2-tomato.webp' },
 };
 
 function getRecommendations(sensor, mlPrediction) {
@@ -61,7 +62,7 @@ function getRecommendations(sensor, mlPrediction) {
 }
 
 export default function Irrigation() {
-  const { zones: sensorZones, irrigationZones, triggerIrrigation, connected, predictionsByZone } = useBackend();
+  const { zones: sensorZones, irrigationZones, triggerIrrigation, connected, predictionsByZone, fieldsByZone } = useBackend();
   const [busyZone, setBusyZone] = useState(null);
   const [durations, setDurations] = useState({ 1: 15, 2: 15 });
   const [error, setError] = useState('');
@@ -111,11 +112,19 @@ export default function Irrigation() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {zones.map((z) => {
-          const meta = ZONE_META[z.id] || { label: `Zone ${z.id}`, type: 'FIELD', image: null };
+          const visual = ZONE_VISUALS[z.id] || { type: 'FIELD', image: null };
           const isActive = z.status === 'active';
           const sensor = sensorByZone[z.id];
           const zoneKey = `zone${z.id}`;
           const mlPrediction = predictionsByZone?.[zoneKey]?.irrigation || null;
+          const fieldMeta = fieldsByZone?.[zoneKey];
+          const meta = {
+            label: `Zone ${z.id}`,
+            type: fieldMeta?.crop_type
+              ? `${visual.type} · ${String(fieldMeta.crop_type).toUpperCase()}`
+              : visual.type,
+            image: visual.image,
+          };
           const recs = getRecommendations(sensor, mlPrediction);
           const moisture = sensor?.soil_moisture ?? z.moisture;
 
