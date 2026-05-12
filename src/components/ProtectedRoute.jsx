@@ -1,23 +1,28 @@
-import { Navigate, useLocation } from "react-router-dom";
-import { canAccessRoute } from "../utils/routeAccess";
+import { useAuth } from '../context/AuthContext';
 
-export default function ProtectedRoute({ children, allowedRoles }) {
-  const token = localStorage.getItem("token");
-  const role = localStorage.getItem("role");
-  const location = useLocation();
+export default function ProtectedRoute({ children }) {
+  const { keycloak } = useAuth();
 
-  if (!token) {
-    return <Navigate to="/login" replace />;
+  if (!keycloak.authenticated) {
+    keycloak.login();
+    return null;
   }
 
-  // If allowedRoles is specified, check against it directly
-  if (allowedRoles && !allowedRoles.includes(role)) {
-    return <Navigate to="/" replace />;
-  }
-
-  // Otherwise check against the roleRoutes config
-  if (!canAccessRoute(role, location.pathname)) {
-    return <Navigate to="/" replace />;
+  if (!keycloak.hasRealmRole('farmer')) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-gray-800">Access denied</p>
+          <p className="text-sm text-gray-500 mt-1">Your account does not have the required role.</p>
+          <button
+            onClick={() => keycloak.logout()}
+            className="mt-4 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return children;

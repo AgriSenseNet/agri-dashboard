@@ -1,13 +1,14 @@
 import { REST_BASE } from '../config/backend';
+import keycloak from '../keycloak';
 
 async function request(path, options = {}) {
-  const res = await fetch(`${REST_BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-  });
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(keycloak.token ? { Authorization: `Bearer ${keycloak.token}` } : {}),
+    ...(options.headers || {}),
+  };
+
+  const res = await fetch(`${REST_BASE}${path}`, { ...options, headers });
 
   let data = null;
   const text = await res.text();
@@ -25,7 +26,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  health: () => request('/../health'), // one level up from /api
+  health: () => request('/../health'),
   metrics: () => fetch(`${REST_BASE}/../metrics`).then(r => r.text()),
 
   getSensors: () => request('/sensors/'),
@@ -57,6 +58,6 @@ export const api = {
   getWeather: () => request('/weather/forecast'),
 
   getTelemetryZones: () => request('/telemetry/zones'),
-  getTelemetryHistory: (zone, field, start, stop) => request(`/telemetry/history?zone=${encodeURIComponent(zone)}&field=${encodeURIComponent(field)}&start=${encodeURIComponent(start)}&stop=${encodeURIComponent(stop)}`),
+  getTelemetryHistory: (zone, field, start, stop) =>
+    request(`/telemetry/history?zone=${encodeURIComponent(zone)}&field=${encodeURIComponent(field)}&start=${encodeURIComponent(start)}&stop=${encodeURIComponent(stop)}`),
 };
-
