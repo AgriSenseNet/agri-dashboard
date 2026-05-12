@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import React, { useMemo, useEffect, useState } from 'react';
-=======
-import React, { useMemo, useState } from 'react';
->>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
 import { useNavigate } from 'react-router-dom';
 import { useBackend } from '../context/BackendContext';
 import { api } from '../services/api';
@@ -14,25 +10,21 @@ const ZONE_META = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-<<<<<<< HEAD
-  const { zones, irrigationZones } = useBackend();
+  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs } = useBackend();
   const [telemetry, setTelemetry] = useState({});
 
   useEffect(() => {
     let cancelled = false;
-    const fetch = async () => {
+    const load = async () => {
       try {
         const data = await api.getTelemetryZones();
         if (!cancelled) setTelemetry(data?.zones || {});
       } catch { /* InfluxDB may be unavailable */ }
     };
-    fetch();
-    const id = setInterval(fetch, 30_000);
+    load();
+    const id = setInterval(load, 30_000);
     return () => { cancelled = true; clearInterval(id); };
   }, []);
-=======
-  const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs } = useBackend();
->>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
 
   const irrZones = useMemo(
     () => (irrigationZones || []).filter(z => z.id === 1 || z.id === 2).sort((a, b) => a.id - b.id),

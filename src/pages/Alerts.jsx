@@ -50,11 +50,6 @@ const relTime = (tsMs) => {
 };
 
 export default function Alerts() {
-<<<<<<< HEAD
-=======
-  const [filter, setFilter] = useState('all');
-  const [renderNow] = useState(() => Date.now());
->>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
   const { alerts } = useBackend();
   const [filter, setFilter] = useState('all');
 
@@ -175,27 +170,10 @@ export default function Alerts() {
                     </span>
                   </div>
                 </div>
-<<<<<<< HEAD
               );
             })}
           </div>
         )}
-=======
-
-                <div className="mt-4 pt-4 border-t border-white/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-                    <span className="material-symbols-outlined text-sm">schedule</span>
-                    {new Date(alert.ts || renderNow).toLocaleString()}
-                  </div>
-                  <button className="px-4 py-2 rounded-xl bg-white text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors border border-white/80">
-                    {alert.action}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
->>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
       </section>
     </div>
   );
