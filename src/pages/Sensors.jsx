@@ -51,10 +51,21 @@ const signalQuality = (z) => {
 };
 
 export default function Sensors() {
-  const { zones, irrigationZones, connected } = useBackend();
+  const { zones, irrigationZones, connected, deviceStatusByZone } = useBackend();
   const zoneList = useMemo(() => (zones || []).slice().sort((a, b) => String(a.zone).localeCompare(String(b.zone))), [zones]);
   const [activeZone, setActiveZone] = useState(() => zoneList?.[0]?.zone || null);
   const activeData = useMemo(() => zoneList.find(z => z.zone === activeZone) || zoneList[0], [zoneList, activeZone]);
+  const activeDeviceStatus = activeData?.zone ? deviceStatusByZone[activeData.zone] : null;
+  const onlineCount = useMemo(
+    () => zoneList.filter(zone => deviceStatusByZone[zone.zone]?.status === 'online').length,
+    [zoneList, deviceStatusByZone]
+  );
+
+  const getDeviceTone = (status) => {
+    if (status?.status === 'online') return { dot: 'bg-[#24A159]', text: 'text-[#24A159]', label: 'Online' };
+    if (status?.status === 'offline') return { dot: 'bg-red-500', text: 'text-red-500', label: 'Offline' };
+    return { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown' };
+  };
 
   const sig = signalQuality(activeData);
 
@@ -82,8 +93,8 @@ export default function Sensors() {
         <div className="bg-white rounded-[20px] p-5 flex flex-col justify-between shadow-sm border border-zinc-100">
           <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Device Status</p>
           <div className="mt-4">
-            <h2 className="text-3xl font-bold text-on-surface">{connected ? 'Live' : 'Offline'}</h2>
-            <p className="text-xs mt-1 text-on-surface-variant">Socket.IO connection status</p>
+            <h2 className={`text-3xl font-bold ${getDeviceTone(activeDeviceStatus).text}`}>{getDeviceTone(activeDeviceStatus).label}</h2>
+            <p className="text-xs mt-1 text-on-surface-variant">{onlineCount}/{zoneList.length || 0} zones reporting online · socket {connected ? 'connected' : 'offline'}</p>
           </div>
         </div>
 
@@ -132,7 +143,7 @@ export default function Sensors() {
             {zoneList.map(z => {
               const meta = defaultMeta(z.zone);
               const isActive = activeZone === z.zone;
-              const isLive = !z.stale;
+              const deviceTone = getDeviceTone(deviceStatusByZone[z.zone]);
               const zoneNum = parseInt(z.zone?.replace(/\D/g, ''), 10);
               const irrZone = (irrigationZones || []).find(iz => iz.id === zoneNum);
               const zoneIrrActive = irrZone?.status === 'active';
@@ -170,9 +181,9 @@ export default function Sensors() {
                     <div>
                       <p className={`text-[10px] font-semibold uppercase tracking-wider mb-1 ${isActive ? 'text-white/60' : 'text-on-surface-variant'}`}>Device Status</p>
                       <div className="flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${isLive ? (isActive ? 'bg-white' : 'bg-[#24A159]') : 'bg-amber-400'}`}></span>
-                        <span className={`text-sm font-semibold ${isLive ? (isActive ? 'text-white' : 'text-[#24A159]') : 'text-amber-500'}`}>
-                          {isLive ? 'Connected' : 'Stale'}
+                        <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : deviceTone.dot}`}></span>
+                        <span className={`text-sm font-semibold ${isActive ? 'text-white' : deviceTone.text}`}>
+                          {deviceTone.label}
                         </span>
                       </div>
                     </div>
@@ -229,7 +240,7 @@ export default function Sensors() {
           {/* Zone Field Image */}
           {(() => {
             const meta = defaultMeta(activeData?.zone);
-            const isLive = activeData && !activeData.stale;
+            const deviceTone = getDeviceTone(activeDeviceStatus);
             return (
               <div className="w-full h-[300px] relative border-b border-zinc-100 overflow-hidden bg-zinc-100">
                 {meta.image ? (
@@ -243,9 +254,9 @@ export default function Sensors() {
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
                 <div className="absolute top-4 left-4 bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm border border-white/40">
-                  <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${isLive ? 'bg-[#24A159]' : 'bg-amber-400'}`}></span>
-                  <span className={isLive ? 'text-emerald-800' : 'text-amber-700'}>
-                    {isLive ? 'Online • Transmitting' : 'Stale • No recent data'}
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${deviceTone.dot}`}></span>
+                  <span className={deviceTone.label === 'Online' ? 'text-emerald-800' : deviceTone.label === 'Offline' ? 'text-red-700' : 'text-zinc-600'}>
+                    {deviceTone.label === 'Online' ? 'Online • Device available' : deviceTone.label === 'Offline' ? 'Offline • Device unavailable' : 'Unknown • No device status yet'}
                   </span>
                 </div>
                 <div className="absolute bottom-3 left-4">

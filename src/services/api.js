@@ -30,6 +30,15 @@ export const api = {
 
   getSensors: () => request('/sensors/'),
   getZone: (zoneId) => request(`/sensors/${encodeURIComponent(zoneId)}`),
+  getDevices: () => request('/devices/'),
+  getDevice: (zoneId) => request(`/devices/${encodeURIComponent(zoneId)}`),
+  getLogs: ({ zone, limit = 100 } = {}) => {
+    const params = new URLSearchParams();
+    if (zone) params.set('zone', zone);
+    if (limit != null) params.set('limit', String(limit));
+    const query = params.toString();
+    return request(`/logs/${query ? `?${query}` : ''}`);
+  },
 
   getIrrigationZones: () => request('/irrigation/zones'),
   triggerIrrigation: ({ zone_id, action = 'TOGGLE', reason, duration }) =>

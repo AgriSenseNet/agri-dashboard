@@ -1,7 +1,13 @@
+<<<<<<< HEAD
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Box, Cylinder, Sky, Text } from '@react-three/drei';
 import { api } from '../services/api';
+=======
+import React, { useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OrbitControls, Box, Cylinder, Sky, Text } from '@react-three/drei';
+>>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
 import { useBackend } from '../context/BackendContext';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -76,6 +82,7 @@ function Billboard({ text, position, color }) {
   );
 }
 
+<<<<<<< HEAD
 function GreenhouseScene({ zoneData }) {
   const d = zoneData || {};
   return (
@@ -125,6 +132,26 @@ function GreenhouseScene({ zoneData }) {
     </group>
   );
 }
+=======
+// --- Main Map Component ---
+export default function Map() {
+  const { deviceStatusByZone } = useBackend();
+  const [is3D, setIs3D] = useState(false);
+  const [activeArea, setActiveArea] = useState(1);
+  const containerRef = useRef(null);
+  const deviceToneByArea = useMemo(() => ({
+    1: deviceStatusByZone.zone1?.status === 'online'
+      ? { dot: 'bg-[#24A159]', text: 'text-[#24A159]', label: 'Connected', hex: '#24A159' }
+      : deviceStatusByZone.zone1?.status === 'offline'
+        ? { dot: 'bg-red-500', text: 'text-red-500', label: 'Offline', hex: '#ef4444' }
+        : { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown', hex: '#a1a1aa' },
+    2: deviceStatusByZone.zone2?.status === 'online'
+      ? { dot: 'bg-[#24A159]', text: 'text-[#24A159]', label: 'Connected', hex: '#24A159' }
+      : deviceStatusByZone.zone2?.status === 'offline'
+        ? { dot: 'bg-red-500', text: 'text-red-500', label: 'Offline', hex: '#ef4444' }
+        : { dot: 'bg-zinc-300', text: 'text-zinc-500', label: 'Unknown', hex: '#a1a1aa' },
+  }), [deviceStatusByZone]);
+>>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
 
 function OpenBedScene({ zoneData }) {
   const d = zoneData || {};
@@ -326,10 +353,16 @@ export default function Map() {
                   <span className={`text-xl font-semibold ${activeArea === 1 ? 'text-white' : ''}`}>100 <span className={`text-sm font-normal ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>m²</span></span>
                 </div>
                 <div className="flex flex-col">
+<<<<<<< HEAD
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 1 ? 'text-white/70' : 'text-on-surface-variant'}`}>Device Status</span>
                   <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${activeArea === 1 ? 'text-white' : z1Dev.ok ? 'text-[#24A159]' : 'text-zinc-400'}`}>
                     <span className={`w-2 h-2 rounded-full ${activeArea === 1 ? 'bg-white' : z1Dev.ok ? 'bg-[#24A159]' : 'bg-zinc-400'}`}></span>
                     {z1Dev.label}
+=======
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Device Status</span>
+                  <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${deviceToneByArea[1].text}`}>
+                    <span className={`w-2 h-2 rounded-full ${deviceToneByArea[1].dot}`}></span> {deviceToneByArea[1].label}
+>>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
                   </span>
                 </div>
                 <div className="flex flex-col">
@@ -386,10 +419,16 @@ export default function Map() {
                   <span className={`text-xl font-semibold ${activeArea === 2 ? 'text-white' : ''}`}>200 <span className={`text-sm font-normal ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>m²</span></span>
                 </div>
                 <div className="flex flex-col">
+<<<<<<< HEAD
                   <span className={`text-[10px] font-bold uppercase tracking-widest ${activeArea === 2 ? 'text-white/70' : 'text-on-surface-variant'}`}>Device Status</span>
                   <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${activeArea === 2 ? 'text-white' : z2Dev.ok ? 'text-[#24A159]' : 'text-zinc-400'}`}>
                     <span className={`w-2 h-2 rounded-full ${activeArea === 2 ? 'bg-white' : z2Dev.ok ? 'bg-[#24A159]' : 'bg-zinc-400'}`}></span>
                     {z2Dev.label}
+=======
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Device Status</span>
+                  <span className={`text-sm font-semibold mt-1 flex items-center gap-1 ${deviceToneByArea[2].text}`}>
+                    <span className={`w-2 h-2 rounded-full ${deviceToneByArea[2].dot}`}></span> {deviceToneByArea[2].label}
+>>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
                   </span>
                 </div>
                 <div className="flex flex-col">
@@ -456,6 +495,7 @@ export default function Map() {
             <button onClick={toggleFullscreen} className="absolute right-4 top-4 z-10 bg-white/90 backdrop-blur-sm shadow w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white text-on-surface">
               <span className="material-symbols-outlined text-base">fullscreen</span>
             </button>
+<<<<<<< HEAD
             {/* 3D Canvas */}
             <Canvas camera={{ position: [0, 8, 12], fov: 50 }} style={{ width: '100%', height: '100%' }}>
               <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.05} />
@@ -465,6 +505,141 @@ export default function Map() {
             <div className="absolute bottom-3 left-4 pointer-events-none">
               <p className="text-white font-bold text-sm drop-shadow">Zone {activeArea}</p>
               <p className="text-white/80 text-xs drop-shadow uppercase tracking-wide">{ZONE_META[activeArea].type} · {ZONE_META[activeArea].area}</p>
+=======
+            {is3D && (
+              <>
+                {/* Refresh is just toggling off and on to remount canvas for simplicity */}
+                <button onClick={() => { setIs3D(false); setTimeout(() => setIs3D(true), 10); }} className="bg-white/90 backdrop-blur-sm shadow-md w-10 h-10 rounded-xl flex items-center justify-center hover:bg-white text-on-surface">
+                  <span className="material-symbols-outlined shrink-0 text-xl">refresh</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Render Area */}
+          <div className="flex-1 w-full relative">
+            {!is3D ? (
+              // 2D SVG Map View
+              <div className="absolute inset-0 w-full h-full p-8 flex items-center justify-center">
+                <svg className="w-full h-full max-w-4xl" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet">
+                  <defs>
+                    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#d4d4d8" strokeWidth="0.5"/>
+                    </pattern>
+                    <pattern id="plants-greenhouse" width="20" height="40" patternUnits="userSpaceOnUse">
+                      <circle cx="10" cy="20" r="6" fill="#15803d" />
+                    </pattern>
+                    <pattern id="plants-openbed" width="30" height="30" patternUnits="userSpaceOnUse">
+                      <path d="M15,5 Q20,15 25,20 Q15,25 5,20 Q10,15 15,5" fill="#16a34a" />
+                      <circle cx="18" cy="18" r="2" fill="#ef4444" />
+                    </pattern>
+                  </defs>
+                  
+                  <rect width="1000" height="600" fill="url(#grid)" />
+                  
+                  {/* Road/Path */}
+                  <path d="M 450,0 L 550,0 L 550,600 L 450,600 Z" fill="#e7e5e4" />
+
+                  {/* Area 1: Greenhouse */}
+                  <g onClick={() => handle2DAreaClick(1)} className="cursor-pointer hover:opacity-90 transition-opacity">
+                    <rect x="50" y="100" width="350" height="400" fill="#f0fdfa" stroke="#0ea5e9" strokeWidth="4" />
+                    <rect x="60" y="110" width="330" height="380" fill="url(#plants-greenhouse)" />
+                    <circle cx="85" cy="135" r="8" fill={deviceToneByArea[1].hex} />
+                    {/* Roof lines */}
+                    <line x1="50" y1="300" x2="400" y2="300" stroke="#0ea5e9" strokeWidth="6" opacity="0.4" />
+                    <line x1="225" y1="100" x2="225" y2="500" stroke="#0ea5e9" strokeWidth="6" opacity="0.4" />
+                    
+                    <rect x="150" y="270" width="150" height="60" rx="8" fill="white" stroke="#e4e4e7" strokeWidth="2" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.1))' }} />
+                    <text x="225" y="300" textAnchor="middle" dominantBaseline="middle" fill="#0ea5e9" fontWeight="bold" fontSize="24">Area 1</text>
+                    <text x="225" y="320" textAnchor="middle" fill="#52525b" fontSize="14">Greenhouse (Tomato)</text>
+                  </g>
+
+                  {/* Area 2: Open Bed */}
+                  <g onClick={() => handle2DAreaClick(2)} className="cursor-pointer hover:opacity-90 transition-opacity">
+                    <rect x="600" y="50" width="350" height="500" fill="#fef3c7" stroke="#d97706" strokeWidth="4" />
+                    <rect x="610" y="60" width="330" height="480" fill="url(#plants-openbed)" opacity="0.8" />
+                    <circle cx="635" cy="85" r="8" fill={deviceToneByArea[2].hex} />
+                    {/* Soil Rows */}
+                    <line x1="650" y1="50" x2="650" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
+                    <line x1="720" y1="50" x2="720" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
+                    <line x1="790" y1="50" x2="790" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
+                    <line x1="860" y1="50" x2="860" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
+                    <line x1="930" y1="50" x2="930" y2="550" stroke="#92400e" strokeWidth="4" opacity="0.3" />
+
+                    <rect x="700" y="270" width="150" height="60" rx="8" fill="white" stroke="#e4e4e7" strokeWidth="2" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.1))' }} />
+                    <text x="775" y="300" textAnchor="middle" dominantBaseline="middle" fill="#d97706" fontWeight="bold" fontSize="24">Area 2</text>
+                    <text x="775" y="320" textAnchor="middle" fill="#52525b" fontSize="14">Open Bed (Chilly)</text>
+                  </g>
+
+                </svg>
+              </div>
+            ) : (
+              // 3D Three.js View
+              <Canvas camera={{ position: [0, 8, 12], fov: 50 }} style={{ width: '100%', height: '100%' }}>
+                <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.05} />
+                {activeArea === 1 ? <GreenhouseScene /> : <OpenBedScene />}
+              </Canvas>
+            )}
+          </div>
+        </div>
+
+        {/* ===== Calendar Bar ===== */}
+        <div className="bg-white border-t border-zinc-200 px-4 py-2.5 flex items-center gap-2 shrink-0 relative z-20">
+          <label className="p-1.5 hover:bg-surface-container-high rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center relative" title="Pick a date">
+            <span className="material-symbols-outlined text-on-surface-variant text-lg">calendar_today</span>
+            <input type="date" className="absolute opacity-0 w-0 h-0" onChange={(e) => {
+               if(e.target.value) {
+                 const d = new Date(e.target.value);
+                 setSelectedDate(`${d.getDate()} ${d.toLocaleString('default', { month: 'short' })}`);
+               }
+            }} />
+          </label>
+
+          <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+            {pastDates.map((d, i) => (
+              <button
+                key={i}
+                onClick={() => setSelectedDate(d.label)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                  selectedDate === d.label
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-on-surface-variant hover:bg-surface-container-high'
+                }`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+
+        </div>
+
+        {/* ===== Graph Section ===== */}
+        <div className="flex-1 bg-white p-6 flex flex-col min-h-[350px]">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+            <h4 className="text-lg font-bold text-on-surface">Telemetry Insight: Area {activeArea} <span className="text-sm font-normal text-on-surface-variant ml-2">({selectedDate})</span></h4>
+            <div className="flex flex-wrap gap-2 items-center">
+              
+              <button onClick={() => toggleGraph('temp')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors ${activeGraphs.temp ? 'bg-green-50 border-green-200' : 'bg-surface-container-high border-outline-variant/10 opacity-70'}`}>
+                <span className="w-2 h-2 rounded-full bg-[#24A159]"></span>
+                <span className="text-[10px] font-bold uppercase tracking-tighter">Soil Temp</span>
+              </button>
+              
+              <button onClick={() => toggleGraph('moisture')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors ${activeGraphs.moisture ? 'bg-primary/5 border-primary/20' : 'bg-surface-container-high border-outline-variant/10 opacity-70'}`}>
+                <span className="w-2 h-2 rounded-full bg-primary"></span>
+                <span className="text-[10px] font-bold uppercase tracking-tighter">Soil Moisture</span>
+              </button>
+              
+              <button onClick={() => toggleGraph('humidity')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors ${activeGraphs.humidity ? 'bg-orange-50 border-orange-200' : 'bg-surface-container-high border-outline-variant/10 opacity-70'}`}>
+                <span className="w-2 h-2 rounded-full bg-orange-400"></span>
+                <span className="text-[10px] font-bold uppercase tracking-tighter">Humidity</span>
+              </button>
+              
+              <button onClick={() => toggleGraph('water')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors ${activeGraphs.water ? 'bg-sky-50 border-sky-200' : 'bg-surface-container-high border-outline-variant/10 opacity-70'}`}>
+                <span className="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span className="text-[10px] font-bold uppercase tracking-tighter">Water Consumed</span>
+              </button>
+              
+>>>>>>> e48bfeb07b5f0ece4356843985aca55aa079cafd
             </div>
           </div>
 
