@@ -32,10 +32,16 @@ export const api = {
   getZone: (zoneId) => request(`/sensors/${encodeURIComponent(zoneId)}`),
 
   getIrrigationZones: () => request('/irrigation/zones'),
-  triggerIrrigation: ({ zone_id, action = 'TOGGLE', reason }) =>
+  triggerIrrigation: ({ zone_id, action = 'TOGGLE', reason, duration }) =>
     request('/irrigation/trigger', {
       method: 'POST',
-      body: JSON.stringify({ zone_id, action, reason }),
+      body: JSON.stringify({ zone_id, action, reason, duration }),
+    }),
+
+  notifyOptimize: ({ zone_id, action, duration, triggered_at }) =>
+    request('/irrigation/notify-optimize', {
+      method: 'POST',
+      body: JSON.stringify({ zone_id, action, duration, triggered_at }),
     }),
 
   getAlerts: (limit = 100) => request(`/alerts?limit=${limit}`),

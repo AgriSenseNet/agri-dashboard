@@ -1,9 +1,71 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { activeAlerts } from '../data/alerts';
+import { useBackend } from '../context/BackendContext';
+
+const ZONE_META = {
+  1: { label: 'Zone 1', type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
+  2: { label: 'Zone 2', type: 'OPEN FIELD',  image: '/zone2-tomato.webp' },
+};
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { zones, irrigationZones } = useBackend();
+
+  const irrZones = useMemo(
+    () => (irrigationZones || []).filter(z => z.id === 1 || z.id === 2).sort((a, b) => a.id - b.id),
+    [irrigationZones]
+  );
+
+  const sensorByZoneNum = useMemo(() => {
+    const map = {};
+    (zones || []).forEach(s => {
+      const num = parseInt(s.zone?.replace(/\D/g, ''), 10);
+      if (num) map[num] = s;
+    });
+    return map;
+  }, [zones]);
+
+
+  const zone1Data = zones?.find(z => z.zone === 'zone1');
+  const zone2Data = zones?.find(z => z.zone === 'zone2');
+
+  // 6 sensor cards use zone1, fall back to first available zone
+  const zone = zone1Data || zones?.[0] || {};
+
+  // --- helpers for sensor cards ---
+  const fmt = (v, decimals = 1) => v != null ? Number(v).toFixed(decimals) : '—';
+  const fmtLux = (v) => {
+    if (v == null) return '—';
+    return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toString();
+  };
+
+  // --- helpers for devices section ---
+  const META_FIELDS = new Set(['zone', 'units', 'last_updated', 'last_updated_ts', 'stale']);
+  const sensorCount = (z) =>
+    z ? Object.keys(z).filter(k => !META_FIELDS.has(k) && z[k] != null).length : 0;
+
+  const signalQuality = (z) => {
+    if (!z) return 0;
+    const ageMs = Date.now() - (z.last_updated_ts || 0);
+    if (ageMs < 60_000)    return 95;
+    if (ageMs < 300_000)   return 80;
+    if (ageMs < 1_800_000) return 60;
+    return 35;
+  };
+
+  const relTime = (ts) => {
+    if (!ts) return 'No data';
+    const s = Math.floor((Date.now() - ts) / 1000);
+    if (s < 60) return `${s}s ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    return `${Math.floor(m / 60)}h ago`;
+  };
+
+  const dotColor   = (z) => !z ? 'bg-zinc-300' : z.stale ? 'bg-amber-400' : 'bg-[#24A159]';
+  const qualColor  = (pct) => pct >= 80 ? 'text-[#24A159]' : pct >= 50 ? 'text-amber-500' : 'text-red-500';
+  const activeCount = [zone1Data, zone2Data].filter(z => z && !z.stale).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -11,8 +73,8 @@ export default function Dashboard() {
       {/* ====== ROW 1: Weather + Mini Map + Irrigation ====== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-        {/* Weather Card (5 cols) */}
-        <section className="lg:col-span-5 bg-white rounded-[20px] p-6 flex flex-col gap-6">
+        {/* Weather Card (4 cols) */}
+        <section className="lg:col-span-4 bg-white rounded-[20px] p-6 flex flex-col gap-6">
           {/* Top row: location + date */}
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2 text-on-surface-variant">
@@ -66,8 +128,8 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Mini Satellite Map Card (4 cols) */}
-        <section className="lg:col-span-4 bg-white rounded-[20px] overflow-hidden relative min-h-[260px]">
+        {/* Mini Satellite Map Card (3 cols) */}
+        <section className="lg:col-span-3 bg-white rounded-[20px] overflow-hidden relative min-h-[260px]">
           <div className="absolute inset-0 z-0">
             <img className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDuEk2xIB0yUWn0WraarWIpzRcgHgVe6ASSiU7FSv1cSbpKp44cm0JTsFLLDnQH6WayEpbzcCe6DkcBMtfT0dDUUEiQ7lqjs1veu52pYFKIgRsl5jS1iGz979cmFpFyDaIxz7wKP6IcMesabJA0vQaYaTEnXhTZIEdheK0MMQ1THvdReMzfAbsRNvgiLAzf0VkVHY0ltCNOK7hMA6wvK_7uvGbDTXPRvaUVRIY32QGR3WUcEi1eUXQOkQP5wtPXyVLji-LcPhIsmw" alt="Satellite farm view" />
           </div>
@@ -99,58 +161,54 @@ export default function Dashboard() {
           </button>
         </section>
 
-        {/* Irrigation Control Panel (3 cols) */}
-        <section
-          onClick={() => navigate('/irrigation')}
-          className="lg:col-span-3 bg-white rounded-[20px] p-5 flex flex-col cursor-pointer hover:ring-2 hover:ring-primary/20 transition-all group"
-        >
+        {/* Irrigation Control Panel (5 cols) */}
+        <section className="lg:col-span-5 bg-white rounded-[20px] p-5 flex flex-col">
           <div className="flex justify-between items-center mb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-sky-100 flex items-center justify-center">
-                <span className="material-symbols-outlined text-sky-600 text-lg">water</span>
-              </div>
-              <h3 className="text-lg font-bold text-on-surface">Irrigation</h3>
-            </div>
-            <button className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
-              <span className="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-white">open_in_new</span>
+            <h3 className="text-lg font-bold text-on-surface">Irrigation Control</h3>
+            <button onClick={() => navigate('/irrigation')} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center hover:bg-surface-container transition-colors">
+              <span className="material-symbols-outlined text-sm text-on-surface-variant">open_in_new</span>
             </button>
           </div>
 
-          {/* Mini area status */}
-          <div className="space-y-2.5 flex-1">
-            <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#24A159]"></span>
-                <span className="text-sm font-semibold text-on-surface">Spinach Garden</span>
-              </div>
-              <span className="text-sm font-bold text-[#24A159]">42%</span>
-            </div>
-            <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                <span className="text-sm font-semibold text-on-surface">Tomato Section</span>
-              </div>
-              <span className="text-sm font-bold text-amber-500">58%</span>
-            </div>
-            <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#24A159]"></span>
-                <span className="text-sm font-semibold text-on-surface">Herb Beds</span>
-              </div>
-              <span className="text-sm font-bold text-[#24A159]">71%</span>
-            </div>
-            <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                <span className="text-sm font-semibold text-on-surface">Root Vegetables</span>
-              </div>
-              <span className="text-sm font-bold text-red-500">35%</span>
-            </div>
-          </div>
+          <div className="grid grid-cols-2 gap-3 flex-1">
+            {irrZones.map(z => {
+              const meta = ZONE_META[z.id] || { label: `Zone ${z.id}`, type: 'FIELD', image: null };
+              const isActive = z.status === 'active';
+              const sensor = sensorByZoneNum[z.id];
+              const moisture = sensor?.soil_moisture ?? z.moisture;
 
-          <div className="mt-3 pt-3 border-t border-zinc-100 flex items-center justify-between">
-            <span className="text-xs text-on-surface-variant font-medium">Tap to manage zones</span>
-            <span className="material-symbols-outlined text-primary text-sm group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+              return (
+                <div key={z.id} className="rounded-2xl border border-zinc-100 overflow-hidden flex flex-col">
+                  {/* Zone image */}
+                  <div className="relative aspect-[16/9] overflow-hidden bg-zinc-100">
+                    {meta.image && <img src={meta.image} alt={meta.label} className="w-full h-full object-cover" />}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                    <div className="absolute top-2 left-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold backdrop-blur-sm border ${isActive ? 'bg-[#24A159]/90 text-white border-[#24A159]/30' : 'bg-white/80 text-zinc-700 border-white/30'}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-white animate-pulse' : 'bg-zinc-400'}`}></span>
+                        {isActive ? 'Irrigating' : 'Idle'}
+                      </span>
+                    </div>
+                    <div className="absolute bottom-2 left-2">
+                      <p className="text-white font-bold text-xs drop-shadow">{meta.label}</p>
+                      <p className="text-white/70 text-[10px] drop-shadow">{meta.type}</p>
+                    </div>
+                  </div>
+
+                  {/* Stats */}
+                  <div className="px-3 py-2.5 flex items-center justify-between">
+                    <div>
+                      <p className="text-[9px] font-semibold uppercase tracking-wider text-on-surface-variant">Soil Moisture</p>
+                      <p className="text-sm font-bold text-on-surface">{moisture != null ? `${Number(moisture).toFixed(0)}%` : '—'}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[9px] font-semibold uppercase tracking-wider text-on-surface-variant">Last Watered</p>
+                      <p className="text-xs font-bold text-on-surface truncate max-w-[80px]">{z.last_watered || '—'}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       </div>
@@ -158,70 +216,70 @@ export default function Dashboard() {
       {/* ====== ROW 2: Sensor Cards + Device Status + Alerts ====== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-        {/* Sensor Data Cards (6 cols — 3×2 grid) */}
+        {/* Sensor Data Cards (6 cols — 3×2 grid) — live from Kafka via BackendContext */}
         <div className="lg:col-span-6 grid grid-cols-3 gap-3">
 
-          {/* Temperature - Green highlight */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
-<span className="material-symbols-outlined text-5xl opacity-90">thermostat</span>
-            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Temperature</p>
+          {/* Soil Temperature */}
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
+            <span className="material-symbols-outlined text-5xl opacity-90">thermostat</span>
+            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Soil Temp</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-6xl font-black tracking-tighter leading-none">24</span>
+              <span className="text-5xl font-black tracking-tighter leading-none">{fmt(zone.soil_temperature)}</span>
               <span className="text-2xl font-semibold">°C</span>
             </div>
-            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">15°C – 25°C optimal</p>
+            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">10°C – 35°C range</p>
           </div>
 
           {/* Humidity */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
             <span className="material-symbols-outlined text-5xl opacity-90">humidity_percentage</span>
             <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Humidity</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-6xl font-black tracking-tighter leading-none">82</span>
+              <span className="text-5xl font-black tracking-tighter leading-none">{fmt(zone.humidity)}</span>
               <span className="text-2xl font-semibold">%</span>
             </div>
-            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">No mold risk</p>
+            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">30–90% range</p>
           </div>
 
-          {/* Wind */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
-            <span className="material-symbols-outlined text-5xl opacity-90">air</span>
-            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Wind</p>
+          {/* Lux */}
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
+            <span className="material-symbols-outlined text-5xl opacity-90">light_mode</span>
+            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Light</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-6xl font-black tracking-tighter leading-none">2</span>
-              <span className="text-2xl font-semibold">m/s</span>
+              <span className="text-5xl font-black tracking-tighter leading-none">{fmtLux(zone.lux)}</span>
+              <span className="text-2xl font-semibold">lux</span>
             </div>
-            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">Good airflow</p>
+            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">Light intensity</p>
           </div>
 
           {/* Soil Moisture */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
             <span className="material-symbols-outlined text-5xl opacity-90">water_drop</span>
             <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Soil Moisture</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-6xl font-black tracking-tighter leading-none">65</span>
+              <span className="text-5xl font-black tracking-tighter leading-none">{fmt(zone.soil_moisture)}</span>
               <span className="text-2xl font-semibold">%</span>
             </div>
-            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">50–70% optimal</p>
+            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">20–80% range</p>
           </div>
 
-          {/* Water Consumed */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
-            <span className="material-symbols-outlined text-5xl opacity-90">local_drink</span>
-            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Water Consumed</p>
+          {/* Water Level */}
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
+            <span className="material-symbols-outlined text-5xl opacity-90">water</span>
+            <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Water Level</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-6xl font-black tracking-tighter leading-none">128</span>
-              <span className="text-2xl font-semibold">L</span>
+              <span className="text-5xl font-black tracking-tighter leading-none">{fmt(zone.water_level)}</span>
+              <span className="text-2xl font-semibold">cm</span>
             </div>
-            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">Daily across all zones</p>
+            <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">Tank level</p>
           </div>
 
           {/* Pressure */}
-          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] relative overflow-hidden group gap-1">
+          <div className="bg-[#24A159] text-white rounded-[20px] p-4 flex flex-col items-center justify-center text-center min-h-[160px] gap-1">
             <span className="material-symbols-outlined text-5xl opacity-90">speed</span>
             <p className="text-xs font-semibold uppercase tracking-wider opacity-80 mt-1">Pressure</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-5xl font-black tracking-tighter leading-none">1013</span>
+              <span className="text-4xl font-black tracking-tighter leading-none">{fmt(zone.pressure, 0)}</span>
               <span className="text-lg font-semibold">hPa</span>
             </div>
             <p className="text-[9px] mt-1.5 opacity-70 leading-relaxed">Stable barometric</p>
@@ -232,48 +290,45 @@ export default function Dashboard() {
         <section className="lg:col-span-3 bg-white rounded-[20px] p-5 flex flex-col">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-lg font-bold text-on-surface">Devices</h3>
-            <span className="text-xs font-bold bg-[#24A159]/10 text-[#24A159] px-2 py-0.5 rounded-full uppercase tracking-wider">2 Online</span>
+            <span className="text-xs font-bold bg-[#24A159]/10 text-[#24A159] px-2 py-0.5 rounded-full uppercase tracking-wider">
+              {activeCount} Online
+            </span>
           </div>
 
           <div className="space-y-3 flex-1">
-            {/* ESP32 Node 01 */}
-            <div className="flex items-center gap-3 p-3 bg-zinc-50 rounded-xl">
-              <div className="w-9 h-9 rounded-lg bg-zinc-800 flex items-center justify-center">
-                <span className="material-symbols-outlined text-white text-sm">memory</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">ESP32 Node 01</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">6 sensors • Wi-Fi</p>
-              </div>
-              <div className="flex flex-col items-end gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#24A159]"></span>
-                <span className="text-[10px] text-on-surface-variant">2m ago</span>
-              </div>
-            </div>
-
-            {/* ESP32 Node 02 */}
-            <div className="flex items-center gap-3 p-3 bg-zinc-50 rounded-xl">
-              <div className="w-9 h-9 rounded-lg bg-zinc-800 flex items-center justify-center">
-                <span className="material-symbols-outlined text-white text-sm">memory</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-on-surface">ESP32 Node 02</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">6 sensors • Wi-Fi</p>
-              </div>
-              <div className="flex flex-col items-end gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#24A159]"></span>
-                <span className="text-[10px] text-on-surface-variant">5m ago</span>
-              </div>
-            </div>
-
-            {/* Signal Quality */}
-            <div className="bg-zinc-50 rounded-xl p-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-on-surface-variant text-sm">wifi</span>
-                <span className="text-sm font-semibold text-on-surface">Signal Quality</span>
-              </div>
-              <span className="text-sm font-bold text-[#24A159]">85%</span>
-            </div>
+            {/* Sensor Kit 01 — zone1 */}
+            {[
+              { label: 'Sensor Kit 01', zoneData: zone1Data },
+              { label: 'Sensor Kit 02', zoneData: zone2Data },
+            ].map(({ label, zoneData }) => {
+              const pct = signalQuality(zoneData);
+              return (
+                <div key={label} className="p-3 bg-zinc-50 rounded-xl flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-zinc-800 flex items-center justify-center flex-shrink-0">
+                      <span className="material-symbols-outlined text-white text-sm">memory</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-on-surface">{label}</p>
+                      <p className="text-xs text-on-surface-variant mt-0.5">
+                        {sensorCount(zoneData)} sensors • 2G Signal
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                      <span className={`w-2 h-2 rounded-full ${dotColor(zoneData)}`}></span>
+                      <span className="text-[10px] text-on-surface-variant">{relTime(zoneData?.last_updated_ts)}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-on-surface-variant text-sm">network_cell</span>
+                      <span className="text-xs text-on-surface-variant">Signal</span>
+                    </div>
+                    <span className={`text-xs font-bold ${qualColor(pct)}`}>{zoneData ? `${pct}%` : 'N/A'}</span>
+                  </div>
+                </div>
+              );
+            })}
 
             {/* Power Status */}
             <div className="bg-zinc-50 rounded-xl p-3 flex items-center justify-between">
