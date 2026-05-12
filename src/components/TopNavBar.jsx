@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import NotificationMenu from './NotificationMenu';
+import { useAuth } from '../context/AuthContext';
 
 export default function TopNavBar() {
   const location = useLocation();
   const [lang, setLang] = useState('en');
+  const { keycloak } = useAuth();
+  const username = keycloak?.tokenParsed?.preferred_username || keycloak?.tokenParsed?.name || 'User';
 
   const getSubtitle = () => {
     if (location.pathname === '/fleet') return 'Fleet Hub';
@@ -29,6 +32,15 @@ export default function TopNavBar() {
 
       <div className="flex items-center gap-3">
         <NotificationMenu />
+
+        <button
+          onClick={() => keycloak.logout({ redirectUri: window.location.origin })}
+          title={`Sign out (${username})`}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-red-50 hover:text-red-600 transition-colors text-zinc-500"
+        >
+          <span className="material-symbols-outlined text-xl">logout</span>
+          <span className="hidden md:inline text-xs font-semibold">{username}</span>
+        </button>
 
         {/* Dark Theme Toggle */}
         <button className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-surface-container-high transition-colors" title="Toggle Theme">
