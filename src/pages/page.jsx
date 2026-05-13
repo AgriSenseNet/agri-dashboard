@@ -10,7 +10,6 @@ import {
   mapAnomaly,
   mapET,
   mapMoistureForecast,
-  mapNDVI,
 } from "../lib/mappers/farmMapper";
 
 const ZONES = [
@@ -72,7 +71,6 @@ export default function DashboardPage() {
     return [mapAnomaly(sorted[0])];
   }, [snapshot]);
 
-  const satellite = useMemo(() => [mapNDVI(snapshot?.ndvi || null)], [snapshot]);
   const forecasts = useMemo(() => [mapMoistureForecast(snapshot?.moisture_forecast)], [snapshot]);
 
   const problematicAlerts = alerts.filter((a) => a.severity !== "good");
@@ -168,29 +166,6 @@ export default function DashboardPage() {
               </div>
             </div>
           )}
-
-          {/* SATELLITE */}
-          <div className="bg-surface-container-lowest rounded-[20px] p-4 border border-outline-variant/10 shadow-sm">
-            <h2 className="text-sm font-bold text-on-surface mb-3">Satellite View</h2>
-            <div className="space-y-3">
-              {satellite.map((item, i) =>
-                item.ndviMapUrl ? (
-                  <a
-                    key={i}
-                    href={item.ndviMapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block"
-                    title="Open NDVI map"
-                  >
-                    <SmartCard {...item} action={`${item.action} | Tap to open NDVI map`} />
-                  </a>
-                ) : (
-                  <SmartCard key={i} {...item} />
-                )
-              )}
-            </div>
-          </div>
 
           {/* Loading hint */}
           {loading && !snapshot && (
