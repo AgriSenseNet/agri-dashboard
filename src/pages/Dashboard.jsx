@@ -2,6 +2,8 @@ import React, { useMemo, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBackend } from '../context/BackendContext';
 import { api } from '../services/api';
+import TerrainMap from '../components/TerrainMap';
+import { useWeather } from '../hooks/useWeather';
 
 const ZONE_META = {
   1: { label: 'Zone 1', type: 'GREENHOUSE', image: '/zone1-greenhouse.webp' },
@@ -12,6 +14,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { zones, irrigationZones, alerts, connected, deviceStatusByZone, logs, networkByZone } = useBackend();
   const [telemetry, setTelemetry] = useState({});
+  const { weather } = useWeather();
 
   useEffect(() => {
     let cancelled = false;
@@ -138,9 +141,11 @@ export default function Dashboard() {
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2 text-on-surface-variant">
               <span className="material-symbols-outlined text-base">location_on</span>
-              <span className="text-sm font-semibold">Weilburg, Germany</span>
+              <span className="text-sm font-semibold">Moratuwa, Sri Lanka</span>
             </div>
-            <span className="text-on-surface-variant text-xs font-medium">Tue, 10 Sep 2024 · 09:37 AM</span>
+            <span className="text-on-surface-variant text-xs font-medium">
+              {weather?.datetime ?? '—'}
+            </span>
           </div>
 
           {/* Temperature + Weather Info */}
@@ -149,15 +154,25 @@ export default function Dashboard() {
             {/* Left: temp + condition */}
             <div className="flex flex-col items-center flex-shrink-0 w-36">
               <div className="flex items-start gap-1">
-                <span className="text-8xl font-black tracking-tighter text-on-surface leading-none">24</span>
+                <span className="text-8xl font-black tracking-tighter text-on-surface leading-none">
+                  {weather?.temp ?? '—'}
+                </span>
                 <span className="text-3xl font-semibold text-on-surface-variant mt-3">°C</span>
               </div>
               <span
-                className="material-symbols-outlined text-amber-400 mt-4"
-                style={{ fontSize: '56px', fontVariationSettings: "'FILL' 1" }}
-              >wb_sunny</span>
-              <p className="text-base font-bold text-on-surface mt-2">Sunny</p>
-              <p className="text-sm text-on-surface-variant mt-0.5">H: 46° · L: 52°</p>
+                className="material-symbols-outlined mt-4"
+                style={{
+                  fontSize: '56px',
+                  fontVariationSettings: "'FILL' 1",
+                  color: weather?.condition.color ?? '#94a3b8',
+                }}
+              >{weather?.condition.icon ?? 'cloud'}</span>
+              <p className="text-base font-bold text-on-surface mt-2">
+                {weather?.condition.label ?? '…'}
+              </p>
+              <p className="text-sm text-on-surface-variant mt-0.5">
+                H: {weather?.high ?? '—'}° · L: {weather?.low ?? '—'}°
+              </p>
             </div>
 
             {/* Divider */}
@@ -166,10 +181,10 @@ export default function Dashboard() {
             {/* Right: detail grid */}
             <div className="flex-1 grid grid-cols-2 gap-3">
               {[
-                { icon: 'air',                  label: 'Wind Speed', value: '2',    unit: 'm/s'      },
-                { icon: 'humidity_percentage',  label: 'Humidity',   value: '82',   unit: '%'        },
-                { icon: 'speed',                label: 'Pressure',   value: '1013', unit: 'hPa'      },
-                { icon: 'light_mode',           label: 'UV Index',   value: '5',    unit: 'Moderate' },
+                { icon: 'air',                 label: 'Wind Speed', value: weather?.windSpeed ?? '—', unit: 'm/s'                         },
+                { icon: 'humidity_percentage', label: 'Humidity',   value: weather?.humidity  ?? '—', unit: '%'                           },
+                { icon: 'speed',               label: 'Pressure',   value: weather?.pressure  ?? '—', unit: 'hPa'                         },
+                { icon: 'light_mode',          label: 'UV Index',   value: weather?.uvIndex   ?? '—', unit: weather?.uvLabel ?? ''        },
               ].map(({ icon, label, value, unit }) => (
                 <div key={label} className="bg-zinc-50 rounded-xl p-3 flex flex-col items-center text-center relative overflow-hidden">
                   <div className="absolute -right-3 -bottom-3 opacity-[0.06] pointer-events-none">
@@ -187,20 +202,12 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Mini Satellite Map Card (3 cols) */}
+        {/* Mini Terrain Map Card (3 cols) */}
         <section className="lg:col-span-3 bg-white rounded-[20px] overflow-hidden relative min-h-[260px]">
-          <div className="absolute inset-0 z-0">
-            <img className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDuEk2xIB0yUWn0WraarWIpzRcgHgVe6ASSiU7FSv1cSbpKp44cm0JTsFLLDnQH6WayEpbzcCe6DkcBMtfT0dDUUEiQ7lqjs1veu52pYFKIgRsl5jS1iGz979cmFpFyDaIxz7wKP6IcMesabJA0vQaYaTEnXhTZIEdheK0MMQ1THvdReMzfAbsRNvgiLAzf0VkVHY0ltCNOK7hMA6wvK_7uvGbDTXPRvaUVRIY32QGR3WUcEi1eUXQOkQP5wtPXyVLji-LcPhIsmw" alt="Satellite farm view" />
-          </div>
-
-          {/* NDVI Overlay */}
-          <svg className="absolute inset-0 w-full h-full z-[1]" preserveAspectRatio="none" viewBox="0 0 1000 1000">
-            <polygon className="stroke-[#d97706] stroke-[3]" points="200,100 680,80 700,580 220,600" fill="rgba(217,119,6,0.35)" />
-            <polygon className="stroke-[#16a34a]/60 stroke-[2]" points="720,50 950,40 960,400 740,380" fill="rgba(22,163,74,0.15)" />
-          </svg>
+          <TerrainMap>
 
           {/* Telemetry Zone Overlays */}
-          <div className="absolute inset-0 z-[2] pointer-events-none">
+          <div className="absolute inset-0 pointer-events-none">
             {/* Zone 1 overlay */}
             {(() => {
               const t = telemetry['zone1'] || {};
@@ -255,15 +262,16 @@ export default function Dashboard() {
           </div>
 
           {/* Map header */}
-          <div className="absolute top-3 left-3 z-10 bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+          <div className="absolute top-3 left-3 pointer-events-auto bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${Object.keys(telemetry).length > 0 ? 'bg-[#24A159]' : 'bg-zinc-300'}`}></span>
             <p className="text-xs font-bold text-on-surface">Telemetry</p>
           </div>
 
           {/* Expand button */}
-          <button onClick={() => navigate('/map')} className="absolute top-3 right-3 z-10 w-8 h-8 rounded-lg bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors">
+          <button onClick={() => navigate('/map')} className="absolute top-3 right-3 pointer-events-auto w-8 h-8 rounded-lg bg-white/80 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-colors">
             <span className="material-symbols-outlined text-on-surface-variant text-sm">open_in_new</span>
           </button>
+          </TerrainMap>
         </section>
 
         {/* Irrigation Control Panel (5 cols) */}
